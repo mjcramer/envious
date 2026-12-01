@@ -122,6 +122,7 @@
       "Bash(curl *api.github.com/graphql*)",
       "Bash(curl *pulls/*/merge*)",
       "Bash(gh * pr * merge*)",
+      "Bash(gh * pr merge*)",
       "Bash(gh alias *)",
       "Bash(gh alias set *)",
       "Bash(gh api *--input*)",
