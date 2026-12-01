@@ -33,6 +33,7 @@ packages:
       - kcat
       - kubernetes-cli
       - kubectx
+      - lima
       - lsd
       - make
       - mise
@@ -40,11 +41,13 @@ packages:
       - neovim
       - nmap
       - openssh
+      - postgresql
       - pre-commit
       - prometheus
       - protobuf
       - python
       - shellcheck
+      - tmux
       - tree
       # nvim-treesitter's main branch shells out to the tree-sitter CLI
       # to compile parsers; the `tree-sitter` formula is only the library.
@@ -130,6 +133,7 @@ packages:
     - python3
     - shellcheck
     - sshpass
+    - tmux
     - tree
     - ubuntu-minimal
     - ubuntu-wsl
