@@ -135,6 +135,7 @@
       "Bash(gh api *git/refs*)",
       "Bash(gh api *graphql*mutation*)",
       "Bash(gh api *merges*)",
+      "Bash(gh api *mutation*)",
       "Bash(gh api *pulls/*/merge*)",
       "Bash(gh api *query=@*)",
       "Bash(gh api *rulesets*)",
