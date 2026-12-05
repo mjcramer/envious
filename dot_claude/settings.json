@@ -4,7 +4,7 @@
   },
   "agent": "orchestrator",
   "model": "opus",
-  "effortLevel": "high",
+  "effortLevel": "medium",
   "statusLine": {
     "type": "command",
     "command": "~/.claude/statusline.sh",
