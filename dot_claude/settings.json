@@ -102,8 +102,6 @@
       "mcp__claude_ai_Notion__notion-update-page"
     ],
     "ask": [
-      "Bash(gh pr review *)",
-      "Bash(git reset *)",
       "Bash(helm install *)",
       "Bash(helm upgrade *)",
       "Bash(kubectl apply *)",
