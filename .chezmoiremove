@@ -16,3 +16,8 @@
 # settings.json covers what it can. The deployed copy would otherwise linger
 # unreferenced by any hook.
 .claude/hooks/guard-infra.py
+
+# The subagent status line was replaced on 2026-12-05 by the agent-row mod
+# (.claude/mods/agent-row), which draws the same rows. Nothing in
+# settings.json runs this any more.
+.claude/subagent-statusline.sh
