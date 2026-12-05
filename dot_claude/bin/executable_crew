@@ -36,7 +36,8 @@ CLI (run from anywhere inside the repo or a workspace):
                                  commit is on another branch too, and nothing is uncommitted
   crew clean --all [<agent>]     remove them all, unmerged and uncommitted work included
 
-<agent> means that agent's most recent workspace; `crew list` shows the earlier ones.
+<agent> means the workspace that agent was last launched or stopped in; `crew list` shows
+the earlier ones.
 
 `crew clean` is for you, not for agents: it shows what it would remove and what would be
 lost, and removes nothing until you answer yes at a terminal. Without a terminal it only
@@ -174,6 +175,22 @@ def branch_base(path, branch):
 
 def set_branch_base(path, branch, base):
     git("config", f"branch.{branch}.agent-base", base, cwd=path)
+
+
+def mark_active(path, branch):
+    """Note that an agent was launched or stopped in this workspace just now. This is what
+    orders an agent's workspaces for `crew path` and `crew diff`, see find_workspace.
+
+    Kept with the branch, like agent-base, so it follows a rename and goes when the branch
+    does. Nanoseconds, because the launches and stops of one session land within the same
+    second often enough."""
+    git("config", f"branch.{branch}.agent-active", str(time.time_ns()), cwd=path)
+
+
+def last_active(main, branch):
+    """When mark_active last ran for the branch; 0 for a workspace older than the mark."""
+    out = git("config", "--get", f"branch.{branch}.agent-active", cwd=main, check=False)
+    return int(out) if out.isdigit() else 0
 
 
 def is_merged(path, branch, base):
@@ -406,7 +423,15 @@ def branch_agent(branch):
 def find_workspace(cwd, agent):
     """(path, branch) of the workspace `agent` most recently worked in, given any cwd
     inside the repo or a workspace. The branch, agent/<agent>/..., is what says whose
-    workspace it is, whatever the directory is called."""
+    workspace it is, whatever the directory is called.
+
+    "Most recently worked in" is the one an agent was last launched or stopped in, which
+    crew notes as it happens (mark_active). The newest commit cannot say: a workspace
+    that has no commit of its own yet shows its base's, which is as old or as new as the
+    base happens to be, and commit times are whole seconds, so workspaces of one busy
+    minute tie and the answer used to follow the order git listed them in. Commit time
+    still orders the workspaces made before crew kept the mark, and the path settles
+    whatever is left, so the same workspaces always give the same answer."""
     if agent in IN_CHECKOUT_AGENTS:
         raise SystemExit(f"{agent} works in your checkout and has no workspace; "
                          f"find its commits with: git log -F --grep '[{agent}]'")
@@ -414,7 +439,9 @@ def find_workspace(cwd, agent):
     mine = [(p, br) for p, br in worktrees(main) if branch_agent(br) == agent]
     if not mine:
         raise SystemExit(f"no workspace for '{agent}'")
-    return max(mine, key=lambda w: int(git("log", "-1", "--format=%ct", w[1], cwd=main, check=False) or 0))
+    return max(mine, key=lambda w: (last_active(main, w[1]),
+                                    int(git("log", "-1", "--format=%ct", w[1], cwd=main, check=False) or 0),
+                                    str(w[0])))
 
 
 # ----------------------------------------------------------------------------- hooks
@@ -460,7 +487,10 @@ def create_workspace(main, payload):
             set_branch_base(path, branch, base_branch)
             log(f"reusing {path}: new branch {branch} (base {base_branch})")
         else:
+            branch = cur
             log(f"reusing {path}: continuing {cur}")
+    if branch.startswith(BRANCH_PREFIX):        # not a reused workspace left on a detached HEAD
+        mark_active(path, branch)
     copy_worktreeinclude(main, path)
     return path
 
@@ -491,25 +521,48 @@ def stop_in_checkout(cwd, agent, summary):
     return 0
 
 
-def adopt_branch(path, branch, agent):
-    """Give the branch the name it should have had.
+def generated_name(payload):
+    """agent-<id>, what Claude Code called the stopping agent's worktree when it asked for
+    one, or "" when the payload does not say. The agent's transcript carries the same
+    name; `agent_id` is the id alone."""
+    stem = Path(str(payload.get("agent_transcript_path") or "")).stem
+    if GENERATED_NAME.fullmatch(stem):
+        return stem
+    agent_id = str(payload.get("agent_id") or "")
+    name = agent_id if agent_id.startswith("agent-") else f"agent-{agent_id}"
+    return name if GENERATED_NAME.fullmatch(name) else ""
 
-    WorktreeCreate builds the branch name from the payload it gets, and for a subagent
-    that payload carries a generated id, not the agent type -- so branches start life as
-    agent/agent-<id>/<stamp>. SubagentStop *does* know the type, so rename once here."""
-    want = f"{BRANCH_PREFIX}{agent}/"
-    if branch.startswith(want):
-        return branch
-    stamp = branch.rsplit("/", 1)[-1]
-    name, i = f"{want}{stamp}", 2
-    while git("rev-parse", "--verify", "-q", f"refs/heads/{name}", cwd=path, check=False):
-        name, i = f"{want}{stamp}-{i}", i + 1
-    base = branch_base(path, branch)
-    git("branch", "-m", branch, name, cwd=path)
-    if base:
-        set_branch_base(path, name, base)
-    log(f"renamed {branch} -> {name}")
-    return name
+
+def is_own_workspace(main, path, branch, agent, payload, launch):
+    """Is `path` the workspace the stopping agent was launched in?
+
+    The payload's cwd is not always the agent's own. An agent that is sent a message
+    after it has stopped runs again, and if its workspace has moved in the meantime
+    (settle moves it) Claude Code starts it in the calling session's directory instead:
+    seen in 2.1.337, where a craft-engineer resumed this way stopped with the
+    orchestrator's workspace as its cwd, and crew renamed the orchestrator's branch
+    after it. So the directory has to be vouched for, by the first of these that has
+    anything to say:
+
+      - Claude Code's record of the launch names the worktree (`worktreePath`);
+      - a workspace still under a generated name carries the agent's own id;
+      - crew labelled the branch with the launch it created the workspace for;
+      - failing all those, the branch is one of this agent's.
+
+    Anything else is somebody else's workspace, and is neither committed in nor renamed.
+    That includes one crew labelled with a different launch: it may be a wrong guess at
+    WorktreeCreate, but without `worktreePath` that cannot be told apart from another
+    run's workspace, so it stays as it is."""
+    recorded = launch.get("worktreePath")
+    if recorded:
+        return Path(str(recorded)).resolve() == path.resolve()
+    name = path.name[len(repo_name(main)) + 1:]
+    if GENERATED_NAME.fullmatch(name):
+        return name == generated_name(payload)
+    labelled = git("config", "--get", f"branch.{branch}.agent-launch", cwd=path, check=False)
+    if labelled and launch.get("toolUseId"):
+        return labelled == launch["toolUseId"]
+    return branch_agent(branch) == agent
 
 
 def settle(main, path, branch, agent, launch):
@@ -561,18 +614,20 @@ def hook_stop(payload):
     branch = current_branch(path)
     if not branch.startswith(BRANCH_PREFIX):
         return 0
+    launch = launch_record(payload)
+    if not is_own_workspace(main, path, branch, agent, payload, launch):
+        log(f"stop: {path.name} on {branch} is not the workspace {agent} was launched in; leaving it alone")
+        return 0
     commit_leftovers(path, agent, summary)
     with locked(main):
-        launch = launch_record(payload)
         labelled = git("config", "--get", f"branch.{branch}.agent-launch", cwd=path, check=False)
         blind = bool(GENERATED_NAME.fullmatch(path.name[len(repo_name(main)) + 1:]))
         wrong = bool(labelled and launch.get("toolUseId") and labelled != launch["toolUseId"])
-        if blind or wrong:
+        if blind or wrong or branch_agent(branch) != agent:
             path, branch = settle(main, path, branch, agent, launch)
             if launch.get("toolUseId"):
                 git("config", f"branch.{branch}.agent-launch", launch["toolUseId"], cwd=path)
-        else:
-            branch = adopt_branch(path, branch, agent)
+        mark_active(path, branch)
     log(f"{agent} finished on {branch} ({git('rev-parse', '--short', 'HEAD', cwd=path)})")
     return 0
 
