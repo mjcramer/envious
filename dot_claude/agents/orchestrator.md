@@ -37,7 +37,27 @@ Before you merge an agent branch (your own small-change branch included) into th
 
 Do not proceed on **BLOCK**. On **APPROVE WITH CHANGES**, send the required changes back to the owning agent, naming the branch they apply to, then re-review.
 
-**Not-regulated repos.** A repo is regulated unless the root `AGENTS.md` or `CLAUDE.md` on Cramer's branch has a line reading exactly `regulated: false` (`git grep '^regulated: false$' <his-branch> -- :/AGENTS.md :/CLAUDE.md` prints the line and exits 0). Read it from his branch, never from an agent's. With the marker, the gate is not required: skip the review unless Cramer asks for one, and say in one line of your report which trigger the change touched, if any. A branch that adds, moves or removes the marker is gated as regulated. Never add the marker yourself. Everything else in `~/.claude/CLAUDE.md` and in this file holds in every repo; the marker only lifts the security-gate requirement and the HIPAA/dispensing framing.
+**The marker is a gate trigger.** A branch that adds, moves or removes a `regulated: false` line in the root `AGENTS.md` or `CLAUDE.md` goes through the gate for that alone, in any repo, and you report it on its own line. Never add the marker yourself.
+
+````
+git diff <his-branch>...<branch> -- :/AGENTS.md :/CLAUDE.md | grep -E '^[+-]regulated: false'
+````
+
+**Not-regulated repos.** A repo is regulated unless the root `AGENTS.md` or `CLAUDE.md` on Cramer's branch carries the marker: a line reading exactly `regulated: false`, outside any fenced code block. Read it from his branch, never from an agent's. Before relying on it:
+
+1. Find the marker. This exits 0 only for a real one; run it for `CLAUDE.md` too.
+
+   ````
+   git show <his-branch>:AGENTS.md | awk '/^ *(```|~~~)/ { fence = !fence; next } !fence && /^regulated: false$/ { found = 1 } END { exit !found }'
+   ````
+2. Find the commit that last added, moved or removed it, and name that commit in your report.
+
+   ````
+   git log -1 --format='%H %ae %as %s' -G'^regulated: false$' <his-branch> -- :/AGENTS.md :/CLAUDE.md
+   ````
+3. Treat the repo as regulated unless that commit is Cramer's own: its author email is his (`git config user.email`), and it sits on the first-parent line of his branch (`git rev-list --first-parent <his-branch> | grep -x <sha>` prints it). Agent work arrives by `--no-ff` merge, so a marker that came in on a merge's second parent does not count until Cramer says in the conversation that it does.
+
+With a marker that passes, the gate is not required: skip the review unless Cramer asks for one, and say in one line of your report which trigger the change touched, if any. Everything else in `~/.claude/CLAUDE.md` and in this file holds in every repo; the marker only lifts the security-gate requirement and the HIPAA/dispensing framing.
 
 ## Working with the team
 
