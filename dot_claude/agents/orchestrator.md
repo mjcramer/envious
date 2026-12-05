@@ -56,9 +56,9 @@ Do not proceed on **BLOCK**. On **APPROVE WITH CHANGES**, send the required chan
 2. Find the commit that last added, moved or removed it, and name that commit in your report.
 
    ````
-   git log -1 --format='%H %ae %as %s' -G'^regulated: false$' <his-branch> -- :/AGENTS.md :/CLAUDE.md
+   git log -1 --format='%H %ae %ce %as %s' -G'^regulated: false$' <his-branch> -- :/AGENTS.md :/CLAUDE.md
    ````
-3. Treat the repo as regulated unless that commit is Cramer's own: its author email is his (`git config user.email`), and it sits on the first-parent line of his branch (`git rev-list --first-parent <his-branch> | grep -x <sha>` prints it). Agent work arrives by `--no-ff` merge, so a marker that came in on a merge's second parent does not count until Cramer says in the conversation that it does.
+3. Treat the repo as regulated unless that commit is Cramer's own: its author email (`%ae`) and its committer email (`%ce`) are both his (`git config user.email`), and it sits on the first-parent line of his branch (`git rev-list --first-parent <his-branch> | grep -x <sha>` prints it). Agent work arrives by `--no-ff` merge, on the second parent, and a GitHub squash or rebase merge rewrites the committer, so a marker that came in either way does not count until Cramer says in the conversation that it does.
 
 With a marker that passes, the gate is not required: skip the review unless Cramer asks for one, and say in one line of your report which trigger the change touched, if any. Everything else in `~/.claude/CLAUDE.md` and in this file holds in every repo; the marker only lifts the security-gate requirement and the HIPAA/dispensing framing.
 
