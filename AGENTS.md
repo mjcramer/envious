@@ -53,12 +53,13 @@ Templates have access to chezmoi data variables (e.g., `.chezmoi.os`, `.email`, 
 ## Repository layout
 
 - `.chezmoitemplates/python-shebang` — the per-OS/arch `python3 -ISB` interpreter line; every Python entry point under `dot_claude/` starts with `#!{{ template "python-shebang" . }}` (see `docs/claude-tooling-review.md` §3.3)
+- `.chezmoitemplates/agent-rules/` — the working rules shared between agent harnesses, one partial per section body (`restrictions.md`, `hard-rules.md`, `conventions.md`, `formatting.md`). `dot_claude/CLAUDE.md.tmpl` holds Claude's own intro, its **Git** section and the headings, and places the partials with `{{ template "agent-rules/<name>.md" $rules }}`, where `$rules` is `dict "harness" "claude"`: a partial sees the harness name and nothing else, so it cannot vary by machine. A sentence that only fits one harness sits in `{{ if eq .harness "claude" }}…{{ else }}{{ fail … }}{{ end }}`, so a harness without wording of its own is a render error. `tests/agent-rules-test.py` holds the rendered `~/.claude/CLAUDE.md` to `tests/golden/claude/CLAUDE.md.golden` byte for byte, on this machine and with other OS/arch values overridden, and lists the only template actions these files may use; change a rule by editing the partial and regenerating the golden in the same commit (the command is in the test's header)
 - `.chezmoidata/packages.yaml` — package lists for Homebrew (brews, casks, VS Code extensions) and apt, consumed by the install script template; also the pinned Nerd Font release for Linux (`packages.nerd_font`: version, archive, sha256)
 - `.chezmoiscripts/` — provisioning scripts that run automatically:
   - `run_once_enable-sudo.sh.tmpl` — grants passwordless sudo (Linux)
   - `run_onchange_before_install-packages.sh.tmpl` — installs/updates all packages via Homebrew or apt
   - `run_onchange_after_00-setup-ssh-identity.sh.tmpl` — generates `~/.ssh/id_ed25519` if missing and maintains `allowed_signers`; the deployed git config signs every commit with that key, so the `00-` keeps it ahead of any other `after_` script (they run in target-path order)
-  - `run_onchange_after_claude-agent-team-selftest.sh.tmpl` — self-test for the Claude agent team; its git commands ignore the global and system git config
+  - `run_onchange_after_claude-agent-team-selftest.sh.tmpl` — self-test for the Claude agent team; its git commands ignore the global and system git config. Its header hashes `crew`, `settings.json`, `CLAUDE.md.tmpl` and each `agent-rules` partial, so a new partial needs a line there
   - `run_onchange_after_install-nerd-font.sh.tmpl` — Linux only (renders empty elsewhere): downloads the pinned Meslo Nerd Font release, verifies its sha256 and unpacks it into `~/.local/share/fonts/`; macOS gets the same font from the `font-meslo-lg-nerd-font` cask. Tested by `tests/nerd-font-test.py`
 - `dot_claude/` — Claude Code configuration deployed to `~/.claude/` (settings, agents, hooks, `crew`, the status line):
   - `executable_statusline.sh` + `statusline-lib.sh` — the two-line status line under the prompt (`statusLine` in `settings.json`). Tested by `tests/statusline-test.py`
@@ -87,6 +88,7 @@ Fisher plugins: `autopair.fish`, `tide@v6`, `franciscolourenco/done`.
 - Package lists are iterated with `{{ range .packages.homebrew.brews }}` etc.
 - Secrets/personal values (`email`, `username`) come from chezmoi data, not hardcoded
 - The `include` function combined with `sha256sum` in script templates (e.g., the Fisher install script) forces re-runs when the referenced file changes
+- Text shared between files lives in `.chezmoitemplates/` and is placed with `{{ template "<path>" <data> }}`. Pass a partial only the data it needs (`dict "harness" "claude"` for the agent rules), not `.`, when its output must not depend on the machine. A partial's own final newline is part of its output. `includeTemplate` on a source file does not see `.chezmoitemplates/`, so to re-run a script when a templated file changes, `include` the template and each partial it uses
 
 ## Copier templates
 
