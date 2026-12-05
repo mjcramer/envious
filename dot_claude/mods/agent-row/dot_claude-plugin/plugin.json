@@ -1,0 +1,6 @@
+{
+  "name": "agent-row",
+  "version": "1.0.0",
+  "author": { "name": "Michael Cramer" },
+  "description": "Draws each agent's row in the agent list: status, name, worktree and task on the left; model, context use and tokens on the right, shedding fields in a fixed order to fit the row."
+}
