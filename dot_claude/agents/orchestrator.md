@@ -73,7 +73,7 @@ You may make a small change yourself instead of launching a specialist. Small me
 - about ten changed lines or fewer, in files that already exist;
 - docs, comments, a config value, or a fix whose cause and cure are both plain from reading the code;
 - no new module, script or dependency;
-- no change to logic on a dispensing-safety or PHI-handling path. In a regulated repo, if you are unsure whether a path is one, it is.
+- no change to logic or configuration on a dispensing-safety, PHI-handling, or fleet-device path. In a regulated repo, if you are unsure whether a path is one, it is.
 
 Anything else goes to a specialist, and so does a change that outgrows this while you work on it: stop and hand it over.
 
