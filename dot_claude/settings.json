@@ -5,7 +5,6 @@
   "agent": "orchestrator",
   "model": "opus",
   "effortLevel": "high",
-  "skipDangerousModePermissionPrompt": true,
   "statusLine": {
     "type": "command",
     "command": "~/.claude/statusline.sh",
