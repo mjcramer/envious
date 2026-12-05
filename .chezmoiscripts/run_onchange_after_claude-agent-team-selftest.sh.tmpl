@@ -88,12 +88,24 @@ export GIT_COMMITTER_NAME=selftest GIT_COMMITTER_EMAIL=selftest@localhost
 # so the real config files are never read or written. GIT_CONFIG_GLOBAL needs git >= 2.32;
 # an older git ignores it and behaves as before.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# ...and give every commit below the same moment. Commit times are whole seconds and this
+# test takes a few, so without this some of its commits share a second and some do not,
+# depending on when it starts. crew once chose an agent's latest workspace by commit time,
+# and this test then failed only on the runs where two tips happened to tie. Now they
+# always tie, so nothing here can pass by the clock.
+export GIT_AUTHOR_DATE='2026-01-01T00:00:00-08:00' GIT_COMMITTER_DATE='2026-01-01T00:00:00-08:00'
 mkdir -p "$R"
 git -C "$R" init -q -b main . && git -C "$R" commit -q --allow-empty -m init
 
 # run_crew_hook <hook-subcommand> <payload-json> [process-cwd, default: the scratch repo]
 run_crew_hook() {
   printf '%s' "$2" | (cd "${3:-$R}" && AGENT_WS_ROOT="$WSR" python3 "$CREW" "$1") >"$OUT" 2>"$ERR"; rc=$?
+}
+
+# crew_path_is <agent> <workspace>: does `crew path`, asked from the main checkout, give it?
+crew_path_is() {
+  ( cd "$R" && AGENT_WS_ROOT="$WSR" python3 "$CREW" path "$1" ) >"$OUT" 2>"$ERR"; rc=$?
+  [ "$rc" -eq 0 ] && [ "$(cd "$(cat "$OUT")" 2>/dev/null && pwd -P)" = "$(cd "$2" 2>/dev/null && pwd -P)" ]
 }
 
 # A session transcript with one launch in flight: its Agent call is written, its result
@@ -162,6 +174,14 @@ run_crew_hook hook-create \
 [ "$rc" -eq 0 ] && [ "$(basename "$(cat "$OUT")")" = "repo.craft-engineer.first-task" ] \
   && ok "hook-create without tool_use_id takes the oldest launch nobody has claimed" \
   || bad "hook-create gave rc=$rc, '$(cat "$OUT")' after toolu_second was claimed (want <...>/repo.craft-engineer.first-task)"
+FIRST="$(cat "$OUT")"; [ -d "$FIRST" ] || FIRST="$T/no-workspace"
+
+# craft-engineer now has two workspaces, and their tips carry the same commit time: the
+# newer one has no commit of its own, only the base's. `crew path` and `crew diff` mean
+# the one an agent was last launched or stopped in, so for now that is the newer one...
+crew_path_is craft-engineer "$FIRST" \
+  && ok "crew path gives the workspace launched last when commit times tie" \
+  || bad "crew path craft-engineer gave rc=$rc, '$(cat "$OUT")' (want $FIRST, launched last)"
 
 [ "$(git -C "$WS" branch --show-current 2>/dev/null)" = "agent/craft-engineer/fix-the-widget" ] \
   && ok "hook-create branches agent/craft-engineer/fix-the-widget" \
@@ -204,11 +224,11 @@ NAMED="$WSR/repo.infra-engineer.rotate-the-logs"
   && ok "hook-stop names a blind workspace repo.infra-engineer.rotate-the-logs" \
   || bad "hook-stop gave rc=$rc and did not move repo.$BLIND_ID to repo.infra-engineer.rotate-the-logs"
 
-# The CLI finds an agent's workspace from its branch name. Ask from the main checkout.
-( cd "$R" && AGENT_WS_ROOT="$WSR" python3 "$CREW" path craft-engineer ) >"$OUT" 2>"$ERR"; rc=$?
-[ "$rc" -eq 0 ] && [ "$(cd "$(cat "$OUT")" 2>/dev/null && pwd -P)" = "$(cd "$WS" && pwd -P)" ] \
-  && ok "crew path finds craft-engineer's workspace from its branch" \
-  || bad "crew path craft-engineer gave rc=$rc, '$(cat "$OUT")' (want $WS)"
+# ...and once the agent in the older workspace has stopped, it is that one again. The CLI
+# finds an agent's workspaces from their branch names; the tips still tie on commit time.
+crew_path_is craft-engineer "$WS" \
+  && ok "crew path gives the workspace an agent stopped in last when commit times tie" \
+  || bad "crew path craft-engineer gave rc=$rc, '$(cat "$OUT")' (want $WS, stopped in last)"
 
 ( cd "$R" && AGENT_WS_ROOT="$WSR" python3 "$CREW" list ) >"$OUT" 2>"$ERR"; rc=$?
 [ "$rc" -eq 0 ] && grep -q '^craft-engineer  *agent/craft-engineer/' "$OUT" \

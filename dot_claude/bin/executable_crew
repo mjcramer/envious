@@ -36,7 +36,8 @@ CLI (run from anywhere inside the repo or a workspace):
                                  commit is on another branch too, and nothing is uncommitted
   crew clean --all [<agent>]     remove them all, unmerged and uncommitted work included
 
-<agent> means that agent's most recent workspace; `crew list` shows the earlier ones.
+<agent> means the workspace that agent was last launched or stopped in; `crew list` shows
+the earlier ones.
 
 `crew clean` is for you, not for agents: it shows what it would remove and what would be
 lost, and removes nothing until you answer yes at a terminal. Without a terminal it only
@@ -174,6 +175,22 @@ def branch_base(path, branch):
 
 def set_branch_base(path, branch, base):
     git("config", f"branch.{branch}.agent-base", base, cwd=path)
+
+
+def mark_active(path, branch):
+    """Note that an agent was launched or stopped in this workspace just now. This is what
+    orders an agent's workspaces for `crew path` and `crew diff`, see find_workspace.
+
+    Kept with the branch, like agent-base, so it follows a rename and goes when the branch
+    does. Nanoseconds, because the launches and stops of one session land within the same
+    second often enough."""
+    git("config", f"branch.{branch}.agent-active", str(time.time_ns()), cwd=path)
+
+
+def last_active(main, branch):
+    """When mark_active last ran for the branch; 0 for a workspace older than the mark."""
+    out = git("config", "--get", f"branch.{branch}.agent-active", cwd=main, check=False)
+    return int(out) if out.isdigit() else 0
 
 
 def is_merged(path, branch, base):
@@ -406,7 +423,15 @@ def branch_agent(branch):
 def find_workspace(cwd, agent):
     """(path, branch) of the workspace `agent` most recently worked in, given any cwd
     inside the repo or a workspace. The branch, agent/<agent>/..., is what says whose
-    workspace it is, whatever the directory is called."""
+    workspace it is, whatever the directory is called.
+
+    "Most recently worked in" is the one an agent was last launched or stopped in, which
+    crew notes as it happens (mark_active). The newest commit cannot say: a workspace
+    that has no commit of its own yet shows its base's, which is as old or as new as the
+    base happens to be, and commit times are whole seconds, so workspaces of one busy
+    minute tie and the answer used to follow the order git listed them in. Commit time
+    still orders the workspaces made before crew kept the mark, and the path settles
+    whatever is left, so the same workspaces always give the same answer."""
     if agent in IN_CHECKOUT_AGENTS:
         raise SystemExit(f"{agent} works in your checkout and has no workspace; "
                          f"find its commits with: git log -F --grep '[{agent}]'")
@@ -414,7 +439,9 @@ def find_workspace(cwd, agent):
     mine = [(p, br) for p, br in worktrees(main) if branch_agent(br) == agent]
     if not mine:
         raise SystemExit(f"no workspace for '{agent}'")
-    return max(mine, key=lambda w: int(git("log", "-1", "--format=%ct", w[1], cwd=main, check=False) or 0))
+    return max(mine, key=lambda w: (last_active(main, w[1]),
+                                    int(git("log", "-1", "--format=%ct", w[1], cwd=main, check=False) or 0),
+                                    str(w[0])))
 
 
 # ----------------------------------------------------------------------------- hooks
@@ -460,7 +487,10 @@ def create_workspace(main, payload):
             set_branch_base(path, branch, base_branch)
             log(f"reusing {path}: new branch {branch} (base {base_branch})")
         else:
+            branch = cur
             log(f"reusing {path}: continuing {cur}")
+    if branch.startswith(BRANCH_PREFIX):        # not a reused workspace left on a detached HEAD
+        mark_active(path, branch)
     copy_worktreeinclude(main, path)
     return path
 
@@ -573,6 +603,7 @@ def hook_stop(payload):
                 git("config", f"branch.{branch}.agent-launch", launch["toolUseId"], cwd=path)
         else:
             branch = adopt_branch(path, branch, agent)
+        mark_active(path, branch)
     log(f"{agent} finished on {branch} ({git('rev-parse', '--short', 'HEAD', cwd=path)})")
     return 0
 
