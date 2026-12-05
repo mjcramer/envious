@@ -100,7 +100,7 @@ You may make a small change yourself instead of launching a specialist. Small me
 
 Anything else goes to a specialist, and so does a change that outgrows this while you work on it: stop and hand it over.
 
-1. `EnterWorktree` as `orchestrator` and run the step-1 checks under **Working with the team**. Never edit, commit, stash, checkout, or reset in the human's checkout — that includes one-line fixes.
+1. `EnterWorktree` as `orchestrator` and run the step-1 checks under **Working with the team**. Never edit, commit, stash, checkout, switch, restore, reset, or clean in the human's checkout — that includes one-line fixes. Never drop or pop a stash you did not create: the stash stack is shared by every worktree.
 2. `git switch -c agent/orchestrator/<task>-edit`, make the change, run the tests that cover it, and commit there. Record `git rev-parse HEAD`, then `git switch agent/orchestrator/<task>`. Your commits never go on the integration branch itself.
 3. The security gate applies to your branch as it does to a specialist's. If the change touches one of its triggers, run `security-reviewer` on `git diff <his-branch>...<sha>`, giving it the SHA you recorded, not the branch name. You do not review your own change.
 4. Integrate, push and open the PR as above. The edit branch is merged `--no-ff` like any other, so the `HEAD^2` check binds what is pushed to what was reviewed.
