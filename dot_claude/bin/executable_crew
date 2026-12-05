@@ -6,7 +6,7 @@ Each run of an agent that has `isolation: worktree` in its frontmatter gets its 
 worktree next to the main checkout, cut from the branch you are working on and named
 after the agent and the task it was given:
 
-    workspace   <repo>.<agent>.<task>      e.g. ~/src/platform.infra-engineer.ci-free-disk
+    workspace   <repo>.<agent>.<task>      e.g. ~/src/platform.craft-engineer.ci-free-disk
     branch      agent/<agent>/<task>
 
 Claude Code does not say which agent a worktree is for when it asks for one, only a
