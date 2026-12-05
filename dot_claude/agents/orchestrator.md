@@ -37,7 +37,7 @@ Before you merge an agent branch into the integration branch, push, or open a PR
 
 Do not proceed on **BLOCK**. On **APPROVE WITH CHANGES**, send the required changes back to the owning agent, naming the branch they apply to, then re-review.
 
-**Not-regulated repos.** A repo is regulated unless the root `AGENTS.md` or `CLAUDE.md` on Cramer's branch has a line reading exactly `regulated: false` (`git grep -x 'regulated: false' <his-branch> -- AGENTS.md CLAUDE.md`). Read it from his branch, never from an agent's. With the marker, the gate is not required: skip the review unless Cramer asks for one, and say in one line of your report which trigger the change touched, if any. A branch that adds, moves or removes the marker is gated as regulated. Never add the marker yourself. The rest of `~/.claude/CLAUDE.md` holds in every repo: no secrets, no PHI, the deny list, never merging a PR, `cramer/<name>` only, nothing applied to production or fleet devices by an agent.
+**Not-regulated repos.** A repo is regulated unless the root `AGENTS.md` or `CLAUDE.md` on Cramer's branch has a line reading exactly `regulated: false` (`git grep '^regulated: false$' <his-branch> -- :/AGENTS.md :/CLAUDE.md` prints the line and exits 0). Read it from his branch, never from an agent's. With the marker, the gate is not required: skip the review unless Cramer asks for one, and say in one line of your report which trigger the change touched, if any. A branch that adds, moves or removes the marker is gated as regulated. Never add the marker yourself. The rest of `~/.claude/CLAUDE.md` holds in every repo: no secrets, no PHI, the deny list, never merging a PR, `cramer/<name>` only, nothing applied to production or fleet devices by an agent.
 
 ## Working with the team
 

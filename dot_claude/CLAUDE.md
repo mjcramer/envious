@@ -33,7 +33,7 @@ I work at Queue, which builds robotic vending machines that dispense prescriptio
 
 ## Conventions
 
-- **Regulated unless marked.** A repo is not regulated only when the root `AGENTS.md` or `CLAUDE.md` on my branch has a line that reads exactly `regulated: false` (`grep -x 'regulated: false'`). No marker, or any other spelling, means regulated. Agents never add, move or remove the marker; a branch that does is still treated as regulated.
+- **Regulated unless marked.** A repo is not regulated only when the root `AGENTS.md` or `CLAUDE.md` on my branch has a line that reads exactly `regulated: false` (`git grep '^regulated: false$' <my-branch> -- :/AGENTS.md :/CLAUDE.md`). No marker, or any other spelling, means regulated. Agents never add, move or remove the marker; a branch that does is still treated as regulated.
   In a repo marked not regulated, the orchestrator's security gate is not required and the HIPAA/dispensing-safety framing does not apply. These hold everywhere regardless: no secrets, no PHI, the deny list, never merging a PR, pushing only as `cramer/<name>`, and nothing applied to production or fleet devices by an agent.
 - Environments: assume `dev`, `staging`, `prod` unless the repo says otherwise; confirm the account/context mapping before acting.
 - Severity: SEV1/P1 = patient-impacting, dispensing halted, PHI exposure, or data integrity in doubt.
