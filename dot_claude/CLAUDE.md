@@ -7,7 +7,7 @@ I work at Queue, which builds robotic vending machines that dispense prescriptio
 
 ## Restrictions
 
-- No modification of the host system without asking: `sudo`, system package managers (`apt`, `brew`, `snap`), system configuration, services, and anything outside `$HOME`.
+- No modification of the host system without asking: `sudo`, system package managers (`apt`, `brew`, `snap`), system configuration, services, anything outside `$HOME`, and user-level configuration that outlives the task: shell rc files, global git config (`core.hooksPath`, `credential.helper`), `~/.ssh`, the user crontab, systemd user units and LaunchAgents.
 - No need to ask for user-level, easily undone, project-scoped installs: `mise`, `uv`/`venv`, `pipx`, project `npm`/`pnpm` installs, and `cargo` into the project or `~/.cargo`. Any other install: ask.
 
 ## Git
