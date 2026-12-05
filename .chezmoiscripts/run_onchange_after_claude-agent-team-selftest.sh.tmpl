@@ -217,12 +217,69 @@ BLIND="$(cat "$OUT")"
 [ -d "$BLIND" ] || BLIND="$T/no-workspace"
 
 run_crew_hook hook-stop \
-  "$(printf '{"cwd":"%s","agent_type":"infra-engineer","agent_id":"b772","last_assistant_message":"done","background_tasks":[{"id":"b772","description":"Rotate the logs"}]}' "$BLIND")"
+  "$(printf '{"cwd":"%s","agent_type":"infra-engineer","agent_id":"%s","last_assistant_message":"done","background_tasks":[{"id":"%s","description":"Rotate the logs"}]}' "$BLIND" "${BLIND_ID#agent-}" "${BLIND_ID#agent-}")"
 NAMED="$WSR/repo.infra-engineer.rotate-the-logs"
 [ "$rc" -eq 0 ] && [ ! -s "$OUT" ] && [ -d "$NAMED" ] && [ ! -e "$BLIND" ] \
   && [ "$(git -C "$NAMED" branch --show-current 2>/dev/null)" = "agent/infra-engineer/rotate-the-logs" ] \
   && ok "hook-stop names a blind workspace repo.infra-engineer.rotate-the-logs" \
   || bad "hook-stop gave rc=$rc and did not move repo.$BLIND_ID to repo.infra-engineer.rotate-the-logs"
+
+# The cwd in a stop payload is not always the agent's own workspace. An agent that is sent
+# a message after it stopped runs again, and when its workspace has been renamed since,
+# Claude Code starts it in the calling session's directory. hook-stop commits and renames,
+# so it must do neither in a workspace the agent was not launched in.
+#
+# untouched <workspace> <branch> <head>: still where it was, on that branch at that
+# commit, with its stray.txt still uncommitted?
+untouched() {
+  [ -d "$1" ] && [ "$(git -C "$1" branch --show-current 2>/dev/null)" = "$2" ] \
+    && [ "$(git -C "$1" rev-parse HEAD 2>/dev/null)" = "$3" ] \
+    && [ -n "$(git -C "$1" status --porcelain -- stray.txt 2>/dev/null)" ]
+}
+# write_launch_record <agent id> <json>: what Claude Code keeps beside an agent's
+# transcript; prints the transcript path a stop payload would carry.
+write_launch_record() {
+  mkdir -p "$T/subagents"
+  printf '%s' "$2" >"$T/subagents/agent-$1.meta.json"
+  printf '%s' "$T/subagents/agent-$1.jsonl"
+}
+
+# The calling session's own workspace, made the way EnterWorktree asks for one: a fixed
+# name, so the branch is agent/orchestrator/<stamp> and belongs to no subagent.
+run_crew_hook hook-create "$(printf '{"cwd":"%s","base_ref":"head","agent_type":"orchestrator","name":"orchestrator"}' "$R")"
+ORCH="$(cat "$OUT")"; [ -d "$ORCH" ] || ORCH="$T/no-workspace"
+ORCH_BRANCH="$(git -C "$ORCH" branch --show-current 2>/dev/null)"
+ORCH_HEAD="$(git -C "$ORCH" rev-parse HEAD 2>/dev/null)"
+echo stray > "$ORCH/stray.txt"
+RESUMED="$(write_launch_record a876d0eae3672bfdc '{"agentType":"craft-engineer","description":"Fix the Widget!","toolUseId":"toolu_selftest","spawnedWithWorktree":true}')"
+run_crew_hook hook-stop \
+  "$(printf '{"cwd":"%s","agent_type":"craft-engineer","agent_id":"a876d0eae3672bfdc","agent_transcript_path":"%s","last_assistant_message":"resumed"}' "$ORCH" "$RESUMED")"
+[ "$rc" -eq 0 ] && [ ! -s "$OUT" ] && [[ "$ORCH_BRANCH" == agent/orchestrator/* ]] \
+  && untouched "$ORCH" "$ORCH_BRANCH" "$ORCH_HEAD" \
+  && ok "hook-stop leaves the calling session's workspace alone when a subagent stops in it" \
+  || bad "hook-stop for craft-engineer in the orchestrator's workspace left it on '$(git -C "$ORCH" branch --show-current 2>/dev/null)' (want $ORCH_BRANCH, nothing committed)"
+
+# The same from inside another run's workspace of the same agent: the branch already says
+# craft-engineer, but crew created it for a different launch.
+FIRST_HEAD="$(git -C "$FIRST" rev-parse HEAD 2>/dev/null)"
+echo stray > "$FIRST/stray.txt"
+run_crew_hook hook-stop \
+  "$(printf '{"cwd":"%s","agent_type":"craft-engineer","agent_id":"a876d0eae3672bfdc","agent_transcript_path":"%s","last_assistant_message":"resumed"}' "$FIRST" "$RESUMED")"
+[ "$rc" -eq 0 ] && [ ! -s "$OUT" ] && untouched "$FIRST" agent/craft-engineer/first-task "$FIRST_HEAD" \
+  && ok "hook-stop leaves a workspace alone that was created for another launch" \
+  || bad "hook-stop for one craft-engineer launch committed in or renamed another's workspace ($(basename "$FIRST"))"
+rm -f "$FIRST/stray.txt"
+
+# A workspace named after the wrong launch is still put right, when Claude Code's record
+# of the launch says this is the worktree it made for the agent.
+SWAPPED="$WSR/repo.infra-engineer.second-task"
+MAPPED="$(write_launch_record f1b6f5d5d7c48c0ff "$(printf '{"agentType":"system-designer","description":"Draw the map","toolUseId":"toolu_map","worktreePath":"%s"}' "$SWAPPED")")"
+run_crew_hook hook-stop \
+  "$(printf '{"cwd":"%s","agent_type":"system-designer","agent_id":"f1b6f5d5d7c48c0ff","agent_transcript_path":"%s","last_assistant_message":"done"}' "$SWAPPED" "$MAPPED")"
+[ "$rc" -eq 0 ] && [ ! -e "$SWAPPED" ] \
+  && [ "$(git -C "$WSR/repo.system-designer.draw-the-map" branch --show-current 2>/dev/null)" = "agent/system-designer/draw-the-map" ] \
+  && ok "hook-stop renames a workspace named after the wrong launch, given the launch's own worktree path" \
+  || bad "hook-stop gave rc=$rc and did not move repo.infra-engineer.second-task to repo.system-designer.draw-the-map"
 
 # ...and once the agent in the older workspace has stopped, it is that one again. The CLI
 # finds an agent's workspaces from their branch names; the tips still tie on commit time.
