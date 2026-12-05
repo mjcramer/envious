@@ -5,6 +5,16 @@
 > was removed from this repo. Its last state is on the local branch `claude_command_guard`
 > (009b509). Everything below that discusses the guard describes that branch, not `main`.
 
+> **2026-12-05:** the subagent status line (`dot_claude/executable_subagent-statusline.sh`,
+> `subagentStatusLine` in `settings.json`, and `subagent_suite` in `tests/statusline-test.py`)
+> was replaced by a Claude Code mod, `dot_claude/mods/agent-row/` (TypeScript, tested by
+> `tests/agent-row-test.py`), and `short_model` and `set_width`'s argument left
+> `statusline-lib.sh` with it. Everything below that discusses the subagent script, its
+> line numbers, its Python port (`subagent-statusline.py`, `test_subagent.py`, plan step 9)
+> or "both"/"two" status lines describes the tree before that change: there is one status
+> line script left to port, and the lib and harness line counts and line numbers quoted
+> below are from before it.
+
 Date: 2026-10-02, amended 2026-10-05 (section 1 decisions), 2026-10-13
 (interpreter strategy replaced; section 1b), 2026-10-14 (decisions 14-16:
 Intel Macs, `brew`, `-S`; section 1b) and 2026-10-16 (decisions 17-18:
