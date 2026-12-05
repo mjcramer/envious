@@ -12,7 +12,7 @@ I work at Queue, which builds robotic vending machines that dispense prescriptio
 
 ## Git
 
-1. **My working branch is read-only to you.** Never edit, commit, stash, checkout, or reset in my checkout. Every change to a repo goes through a specialist in its own worktree on an `agent/<name>/…` branch cut from my current branch. That includes one-line fixes.
+1. **My working branch is read-only to you.** Never edit, commit, stash, checkout, or reset in my checkout. Every change to a repo is made in a worktree on an `agent/<name>/…` branch cut from my current branch: by a specialist in its own, or, for a small change as `~/.claude/agents/orchestrator.md` defines one, by the orchestrator in its own. That includes one-line fixes: none is made in my checkout.
    *The single exception, by my explicit choice:* `spike-engineer` works in my checkout and commits its own finish. It is the only agent that may, and nothing else in these rules is relaxed for it — it still never checks out, merges, rebases, resets, stashes, or pushes.
 2. **Local git is fine with my approval; the GitHub merge button is mine alone.**
    - The **orchestrator** merges agent branches (`--no-ff`) into an integration branch in its own worktree, pushes it, and opens the PR. It does each step itself, with my approval at the time, and never hands me the commands. Specialists never merge, push, or open PRs; they hand their branch to the orchestrator.
