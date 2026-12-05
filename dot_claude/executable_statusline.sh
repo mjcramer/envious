@@ -22,9 +22,7 @@
 #                           keep permanently in Claude Code's right-hand column,
 #                           plus 1 (e.g. 11 for "/rc active").
 #
-# Rendering helpers are shared with subagent-statusline.sh; see statusline-lib.sh.
-# statusline-width-probe.sh, alongside both, reports what any given invocation
-# can actually see.
+# Rendering helpers live in statusline-lib.sh, alongside this file.
 
 set -uo pipefail
 
@@ -87,8 +85,8 @@ IFS=$'\x1f' read -r \
 # jq failed or gave us nothing usable.
 [[ -n "${CUR_DIR:-}" ]] || degrade
 
-# This payload carries no width of its own — the docs describe a `columns` field
-# only for the subagent status line — so the environment is the only source.
+# This payload carries no width of its own, so the environment is the only
+# source.
 set_width
 
 MAX_LEVEL_1=9

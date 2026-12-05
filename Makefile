@@ -25,6 +25,7 @@ chez-apply:
 .PHONY: test
 test:
 	@tests/statusline-test.py
+	@tests/agent-row-test.py
 	@tests/ssh-signing-test.py
 	@tests/title-test.py
 	@tests/nerd-font-test.py

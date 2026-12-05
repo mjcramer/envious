@@ -1,10 +1,14 @@
-# Shared rendering helpers for the Claude Code status lines.
+# Rendering helpers for the Claude Code status line.
 #
-# Sourced by statusline.sh (the main two-line status bar) and by
-# subagent-statusline.sh (one row per subagent in the agent panel). It defines
-# functions and constants only — sourcing it has no other effect.
+# Sourced by statusline.sh (the main two-line status bar). It defines functions
+# and constants only — sourcing it has no other effect.
 #
-# The central idea both scripts are built on: a line is a left group and a right
+# The rows of the agent list under the prompt are drawn by the agent-row mod
+# (mods/agent-row/hooks/row.ts), which carries its own copy of the palette and
+# of the layout below, in TypeScript: a mod cannot source this. A change to
+# the colours belongs in both.
+#
+# The central idea both are built on: a line is a left group and a right
 # group built at a "level". Level 0 is everything; each step up drops or shortens
 # the least informative thing still present. `fit` raises the level until the
 # line fits the known width, so a narrow window loses fields in an order we chose
@@ -97,14 +101,6 @@ elide_path() {
 tilde_path() {
   local p=${1/#$HOME/\~}
   printf '%s' "$p"
-}
-
-# Model IDs arrive resolved ("claude-opus-5", "claude-haiku-4-5-20251001"). The
-# vendor prefix and the date stamp are the same on every row, so they are pure
-# overhead in a column that has to compete with the agent's name.
-short_model() {
-  local m=${1#claude-}
-  printf '%s' "${m%-2[0-9][0-9][0-9][0-9][0-9][0-9][0-9]}"
 }
 
 # --------------------------------------------------------------- numbers ---
@@ -300,15 +296,9 @@ usable_cols() {
 }
 
 # Set COLS (measured usable width, 0 if unknown) and FIT_COLS (what to lay out
-# against). An argument is taken as an already-usable width that needs no margin
-# subtracted — the subagent payload's `columns` field is exactly that.
+# against).
 set_width() {
-  local given=${1:-}
-  if [[ "$given" =~ ^[0-9]+$ ]] && (( given > 0 )); then
-    COLS=$given
-  else
-    COLS=$(usable_cols)
-  fi
+  COLS=$(usable_cols)
   if (( COLS > 0 )); then FIT_COLS=$COLS; else FIT_COLS=$ASSUMED_COLS; fi
 }
 

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Width and degradation tests for both Claude Code status lines.
+"""Width and degradation tests for the Claude Code status line.
 
-  dot_claude/executable_statusline.sh           the two-line status bar
-  dot_claude/executable_subagent-statusline.sh  one row per subagent
+  dot_claude/executable_statusline.sh   the two-line status bar
 
-Both are laid out by arithmetic the scripts do on their own strings, so this
+(The rows of the agent list are drawn by the agent-row mod, which has its own
+tests: tests/agent-row-test.py.)
+
+It is laid out by arithmetic the script does on its own strings, so this
 harness deliberately does not reuse any of it: widths here are measured with
 unicodedata, the way a terminal measures them, and the fixtures are fed in as
 real JSON on stdin at real widths.
@@ -23,7 +25,7 @@ The layout the user asked for, as properties of every rendered line:
 
 width_source_suite() pins down which source usable_cols() believes, in what
 order, and what comes off it, by calling it directly. `ps` is shimmed
-throughout so the process tree the scripts see is an input to the test rather
+throughout so the process tree the script sees is an input to the test rather
 than a property of the window the suite happens to be running in.
 
 Run:  tests/statusline-test.py [path/to/statusline.sh]
@@ -42,7 +44,6 @@ import unicodedata
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     REPO, "dot_claude", "executable_statusline.sh")
-SUBSCRIPT = os.path.join(REPO, "dot_claude", "executable_subagent-statusline.sh")
 LIB = os.path.join(REPO, "dot_claude", "statusline-lib.sh")
 
 # Claude Code 2.1.269's footer: Box{width: columns, paddingX: 2, columnGap: 1}
@@ -58,8 +59,6 @@ def layout(term, margin=0):
     CLAUDE_STATUSLINE_RIGHT_MARGIN=margin (capped at half of what is left)."""
     return term - RESERVED - min(margin, (term - RESERVED) // 2)
 
-
-ASSUMED = layout(80)
 
 # The smallest gap between a line's two groups (MIN_GAP in the library), and so
 # the run of spaces that marks where the right group starts.
@@ -802,162 +801,6 @@ def edge_suite():
             ok("%s: both lines end at column %d" % (label, limit))
 
 
-SPECIALISTS = ["hardware-engineer", "incident-responder", "security-reviewer",
-               "system-designer", "craft-engineer", "spike-engineer",
-               "infra-engineer", "orchestrator"]
-
-
-def task(**over):
-    t = {
-        "id": "task-1", "name": "craft-engineer", "type": "craft-engineer",
-        "status": "running", "description": "extracting the shared width helpers",
-        "label": "craft", "startTime": 1757500000,
-        "model": "claude-opus-5", "effort": "high",
-        "contextWindowSize": 200000, "tokenCount": 63400,
-        "cwd": "%s/projects/mjcramer/envious.craft-engineer" % HOME,
-    }
-    t.update(over)
-    return t
-
-
-def run_sub(payload_text, cols):
-    return subprocess.run([BASH, SUBSCRIPT], input=payload_text, capture_output=True,
-                          text=True, env=script_env(cols), cwd=REPO,
-                          start_new_session=True)
-
-
-def check_sub(name, tasks, cols, want_intact=True):
-    """cols is the payload's `columns`; None means the field is absent."""
-    payload = {"tasks": tasks}
-    if cols is not None:
-        payload["columns"] = cols
-    # With no `columns` and no COLUMNS in the environment the script falls back
-    # to its assumed 80 less the chrome; that is the width it must respect.
-    target = cols if cols is not None else ASSUMED
-    label = "%s @ %s" % (name, cols if cols is not None else "no columns field")
-
-    p = run_sub(json.dumps(payload), None)
-    if p.returncode != 0 or p.stderr.strip():
-        bad("%s: exit %d, stderr %s" % (label, p.returncode, p.stderr.strip()[:120]))
-        return
-
-    emitted = {}
-    for line in p.stdout.splitlines():
-        try:
-            obj = json.loads(line)
-        except ValueError:
-            bad("%s: emitted a line that is not JSON: %r" % (label, line[:100]))
-            return
-        if set(obj) != {"id", "content"}:
-            bad("%s: row object has keys %s, want id+content" % (label, sorted(obj)))
-            return
-        if obj["id"] in emitted:
-            bad("%s: emitted id %r twice" % (label, obj["id"]))
-            return
-        emitted[obj["id"]] = obj["content"]
-
-    for t in tasks:
-        tid = t.get("id")
-        if not tid:
-            # No id means the row cannot be addressed; it must keep the default.
-            continue
-        if tid not in emitted:
-            bad("%s: task %r got no row" % (label, tid))
-            return
-        c = emitted[tid]
-        if not c:
-            bad("%s: task %r got empty content, which hides the row" % (label, tid))
-            return
-        # A row body is a single line by contract.
-        if any(ch in c for ch in "\n\r\t"):
-            bad("%s: task %r content carries a raw control character" % (label, tid))
-            return
-        w = viswidth(c)
-        # `columns` is documented as the *usable* row width, so filling it
-        # exactly is allowed here -- unlike the main line, which is measured
-        # against a whole-terminal width.
-        if w > target:
-            bad("%s: task %r row is %d columns, target %d\n        |%s|"
-                % (label, tid, w, target, plain(c)))
-            return
-        if want_intact and target >= 100:
-            if t.get("name") and t["name"] not in plain(c):
-                bad("%s: task %r lost its name with room to spare\n        |%s|"
-                    % (label, tid, plain(c)))
-                return
-            tail = (t.get("cwd") or "").rsplit("/", 1)[-1]
-            if tail and tail not in plain(c):
-                bad("%s: task %r lost its worktree name with room to spare\n        |%s|"
-                    % (label, tid, plain(c)))
-                return
-        # Same as the main line: when the path has to be clipped, the end of it
-        # is what identifies the worktree, so that is the end that must survive.
-        if target < 60:
-            tail = (t.get("cwd") or "").rsplit("/", 1)[-1]
-            if len(tail) >= 8 and tail[-8:] not in plain(c):
-                bad("%s: task %r clipped the directory from the wrong end\n        |%s|"
-                    % (label, tid, plain(c)))
-                return
-
-    ok("%s (%d row(s))" % (label, len(emitted)))
-
-
-def subagent_suite():
-    # One row per specialist, each in its own worktree -- the case that matters.
-    rows = [task(id="t%d" % i, name=a, type=a,
-                 cwd="%s/projects/mjcramer/envious.%s" % (HOME, a))
-            for i, a in enumerate(SPECIALISTS)]
-    for cols in WIDTHS:
-        check_sub("all specialists", rows, cols)
-    check_sub("all specialists", rows, None)
-
-    # A deep path, and one whose tail is not an agent worktree.
-    deep = [task(id="d1", name="system-designer", type="system-designer",
-                 cwd="%s/projects/mjcramer/envious/dot_local/private_share/"
-                     "templates/scala-pekko/src/main/scala" % HOME)]
-    for cols in WIDTHS:
-        check_sub("deep path", deep, cols)
-
-    # Fields absent or null, one at a time and all at once.
-    sparse = [
-        task(id="n1", description=None, model=None, effort=None,
-             contextWindowSize=None, tokenCount=None),
-        task(id="n2", status=None, type=None, label=None),
-        {"id": "n3", "name": "infra-engineer",
-         "cwd": "%s/projects/mjcramer/envious.infra-engineer" % HOME},
-        {"id": "n4"},
-    ]
-    for cols in WIDTHS:
-        check_sub("sparse tasks", sparse, cols, want_intact=False)
-
-    # A description carrying the characters that would break the JSON-lines
-    # contract if they reached the output.
-    nasty = [task(id="x1", description="line one\tand\nline two\r\ndone")]
-    check_sub("control chars in description", nasty, 200)
-    check_sub("control chars in description", nasty, 60)
-
-    # A task with no id keeps the default rendering and must not be emitted.
-    p = run_sub(json.dumps({"columns": 120, "tasks": [task(id=""), task(id="keep")]}), None)
-    ids = [json.loads(l)["id"] for l in p.stdout.splitlines()]
-    if ids == ["keep"]:
-        ok("task with no id is left to the default rendering")
-    else:
-        bad("task with no id: emitted %r, want ['keep']" % (ids,))
-
-    # Nothing to say means say nothing: every one of these must leave all rows
-    # at their default rendering rather than emit anything.
-    for name, text in [("malformed", "not json"), ("truncated", '{"tasks": ['),
-                       ("no tasks key", '{"columns": 120}'),
-                       ("empty tasks", '{"columns": 120, "tasks": []}'),
-                       ("empty payload", ""), ("array payload", "[1,2,3]")]:
-        p = run_sub(text, None)
-        if p.returncode == 0 and not p.stdout.strip() and not p.stderr.strip():
-            ok("%-14s payload emits nothing, exit 0" % name)
-        else:
-            bad("%s payload gave exit %d, stdout %r, stderr %r"
-                % (name, p.returncode, p.stdout[:60], p.stderr[:60]))
-
-
 # Every bash on the box, because macOS ships 3.2 at /bin/bash and that is what
 # the script has to keep working under even when a newer bash is first on PATH.
 for BASH in dedupe([shutil.which("bash"), "/bin/bash", "/usr/local/bin/bash",
@@ -968,12 +811,6 @@ for BASH in dedupe([shutil.which("bash"), "/bin/bash", "/usr/local/bin/bash",
     pty_suite()
     width_source_suite()
     edge_suite()
-    # Skipped when an alternate main script was named on the command line, since
-    # the two are versioned together.
-    if len(sys.argv) <= 1 and os.path.exists(SUBSCRIPT):
-        print("subagent row tests (%s, %s)"
-              % (os.path.relpath(SUBSCRIPT, REPO), bash_version(BASH)))
-        subagent_suite()
 
 shutil.rmtree(_shim_dir, ignore_errors=True)
 
