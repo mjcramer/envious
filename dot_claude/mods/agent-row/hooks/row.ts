@@ -69,14 +69,26 @@ const width = (spans: readonly Span[]): number =>
 const paint = (spans: readonly Span[]): string =>
   spans.map(one => (one.style === '' ? one.text : one.style + one.text + RESET)).join('')
 
+// What a field may not carry into a row, each replaced by a space:
+//   Cc      C0 and C1 controls: a line break makes the row taller, and ESC,
+//           CSI (U+009B) or OSC (U+009D) opens an escape sequence the surface
+//           would draw as a colour or a link of the text's choosing
+//   Cf      format characters: the bidi embeddings, overrides and isolates
+//           reorder what is shown, and the zero-width ones hide text
+//   Zl, Zp  the line and paragraph separators, line breaks by another name
+// A space and not nothing, so the width arithmetic still counts one cell for
+// one character and two words a control stood between do not run together.
+// Cf includes the zero-width joiner, so a joined emoji in a description comes
+// apart into its pieces; that is the price of not letting the others through.
+const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
+
 /**
- * A field as one line of printable text. A row body is one line (a line break
- * makes the row taller), and `description` is a model's free text: a control
- * character left in it could also open an escape sequence in the body, which
- * the surface would draw as a colour or a link of the text's choosing.
+ * A field as one line of printable text. Every field here is text the mod did
+ * not write: an agent's name and task are a model's words, and its directory
+ * and model id are only as trustworthy as whatever set them.
  */
 function oneLine(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+  return text.replace(UNPRINTABLE, ' ')
 }
 
 /** Clip keeping the front, marking the cut. For names: the front identifies them. */
