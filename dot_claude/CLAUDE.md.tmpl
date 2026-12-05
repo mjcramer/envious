@@ -1,3 +1,16 @@
+{{- /* Deploys to ~/.claude/CLAUDE.md. The intro and the Git section are Claude's own; the other
+       four section bodies are the partials in .chezmoitemplates/agent-rules/, written once so
+       that another agent harness's instruction file can render the same rules. A partial is
+       handed the harness name and nothing else: the rules do not vary by machine.
+
+       Each partial ends with one newline and the next line here supplies the blank line
+       before the next heading, so there is none in this file after a template call. The
+       last call trims this file's final newline for the same reason.
+
+       tests/agent-rules-test.py holds the rendered file to
+       tests/golden/claude/CLAUDE.md.golden byte for byte; a change to a rule regenerates the
+       golden in the same commit (the command is in the test's header). */ -}}
+{{- $rules := dict "harness" "claude" -}}
 # Working rules (user-level)
 
 These apply to **every** session and every agent — the orchestrator, each specialist, and any teammate. Rules about how the orchestrator routes work live in `~/.claude/agents/orchestrator.md`, not here, so that a teammate is never told it is the lead.
@@ -7,9 +20,7 @@ I work at Queue, which builds robotic vending machines that dispense prescriptio
 
 ## Restrictions
 
-- No modification of the host system without asking: `sudo`, system package managers (`apt`, `brew`, `snap`), system configuration, services, anything outside `$HOME`, and user-level configuration that outlives the task: shell rc files, global git config (`core.hooksPath`, `credential.helper`), `~/.ssh`, the user crontab, systemd user units and LaunchAgents.
-- No need to ask for user-level, easily undone, project-scoped installs: `mise` for the project (not `-g`), `uv`/`venv`, `pipx`, project `npm`/`pnpm` installs, and `cargo` into the project or `~/.cargo`. Any other install: ask.
-
+{{ template "agent-rules/restrictions.md" $rules }}
 ## Git
 
 1. **My working branch is read-only to you.** Never edit, commit, stash, checkout, switch, restore, reset, or clean in my checkout: nothing that changes or discards work there. Discarding work happens only in your own worktree. The stash stack is shared by every worktree, so never apply, pop or drop a stash you did not create, and never `stash clear`. Every change to a repo is made in a worktree on an `agent/<name>/…` branch cut from my current branch: by a specialist in its own, or, for a small change as `~/.claude/agents/orchestrator.md` defines one, by the orchestrator in its own. That includes one-line fixes: none is made in my checkout.
@@ -24,23 +35,10 @@ I work at Queue, which builds robotic vending machines that dispense prescriptio
 
 ## Hard rules
 
-- No secrets in code, commits, logs, or memory. Point to the secrets manager instead.
-- No PHI in logs, test fixtures, dashboards, or memory files. Use synthetic data.
-- Never run: `terraform destroy`, force-pushes, `kubectl delete` of namespaces or with `--all`, database drops, bulk `rm -rf`, KMS key deletion, disabling backups/versioning/audit logs. The `permissions.deny` list in `~/.claude/settings.json` blocks the forms it can match (`terraform destroy`, `git push --force`, `kubectl delete namespace`, `gh pr merge`, ...); the rest are on you. Do not try to work around the deny list.
-- Production-context commands (`--context *prod*`, `workspace select prod`, `--profile *prod*`, `-e prod`) need my confirmation first. Nothing detects the prod context automatically: ask before running one, and do not hide them inside scripts.
-- Nothing is applied to production or fleet devices by an agent. Produce the exact command and the rollback, and wait for me.
-- Prefer reversible actions. State the rollback for any change you propose.
-
+{{ template "agent-rules/hard-rules.md" $rules }}
 ## Conventions
 
-- **Regulated unless marked.** A repo is not regulated only when the root `AGENTS.md` or `CLAUDE.md` on my branch has a line that reads exactly `regulated: false`, outside any fenced code block, put there by a commit of my own on that branch. No marker, any other spelling, or a marker that arrived on an agent's branch means regulated. Agents never add, move or remove the marker; a branch that does goes through the security gate for that alone. The lookup is in the security-gate section of `~/.claude/agents/orchestrator.md`.
-  Everything else in this file holds in every repo; the marker only lifts the security-gate requirement and the HIPAA/dispensing framing.
-- Environments: assume `dev`, `staging`, `prod` unless the repo says otherwise; confirm the account/context mapping before acting.
-- Severity: SEV1/P1 = patient-impacting, dispensing halted, PHI exposure, or data integrity in doubt.
-- Every alert that pages must link to a runbook; every backup must have a tested restore procedure.
-- Timestamps in PT.
-
+{{ template "agent-rules/conventions.md" $rules }}
 ## Formatting
 
-- **Lead with the conclusion.** Findings first, then reasoning. Do not make me read to the end to find out what you did or what you found.
-- Be concise. Long is not the same as thorough.
+{{ template "agent-rules/formatting.md" $rules -}}
