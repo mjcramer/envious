@@ -11,8 +11,9 @@ This repo carries no `regulated: false` marker, so it is treated as regulated:
 
 1. **Recommended shape: one Codex session is one role in one directory. No
    orchestrator-led team inside Codex.** Three ways in:
-   - `codex`: a read-only lead. Reads, answers, plans, reviews; cannot write files
-     in your checkout because the sandbox says so, not because it was asked.
+   - `codex`: a read-only lead. Reads, answers, plans, reviews. It cannot write a
+     file in your checkout without stopping to ask you, and that is the sandbox's
+     doing, not its good manners.
    - `codex -p solo`: the `solo` agent. Writes in the directory it was started in.
    - `crew codex <role> <task>`: a specialist. `crew` makes the usual
      `<repo>.<role>.<task>` workspace on `agent/<role>/<task>`, starts Codex in it
