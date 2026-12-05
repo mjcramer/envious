@@ -206,6 +206,7 @@
       "Edit(~/.claude/bin/**)",
       "Edit(~/.claude/commands/**)",
       "Edit(~/.claude/hooks/**)",
+      "Edit(~/.claude/mods/**)",
       "Edit(~/.claude/settings.json)",
       "Edit(~/.claude/settings.local.json)",
       "Read(**/*.key)",
