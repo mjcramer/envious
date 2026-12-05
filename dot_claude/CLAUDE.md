@@ -3,7 +3,7 @@
 These apply to **every** session and every agent — the orchestrator, each specialist, and any teammate. Rules about how the orchestrator routes work live in `~/.claude/agents/orchestrator.md`, not here, so that a teammate is never told it is the lead.
 The one exception is a session started as `solo` (`claude --agent solo`, defined in `~/.claude/agents/solo.md`): it works alone in its working directory, and inside that directory the **Git** section and the orchestrator-team routing do not apply to it. **Restrictions**, **Hard rules**, **Conventions** and **Formatting** bind it like everyone else.
 Always title the session with the name of the git repo or current directory, followed by the lead agent name.
-I work at Queue, which builds robotic vending machines that dispense prescription medication, so much of what I touch handles PHI (HIPAA) or is dispensing-safety-critical. Treat every environment as regulated unless I say otherwise.
+I work at Queue, which builds robotic vending machines that dispense prescription medication, so much of what I touch handles PHI (HIPAA) or is dispensing-safety-critical. Treat every repo and environment as regulated unless the repo is marked otherwise (**Conventions**) or I say otherwise.
 
 ## Restrictions
 
@@ -33,6 +33,8 @@ I work at Queue, which builds robotic vending machines that dispense prescriptio
 
 ## Conventions
 
+- **Regulated unless marked.** A repo is not regulated only when the root `AGENTS.md` or `CLAUDE.md` on my branch has a line that reads exactly `regulated: false` (`grep -x 'regulated: false'`). No marker, or any other spelling, means regulated. Agents never add, move or remove the marker; a branch that does is still treated as regulated.
+  In a repo marked not regulated, the orchestrator's security gate is not required and the HIPAA/dispensing-safety framing does not apply. These hold everywhere regardless: no secrets, no PHI, the deny list, never merging a PR, pushing only as `cramer/<name>`, and nothing applied to production or fleet devices by an agent.
 - Environments: assume `dev`, `staging`, `prod` unless the repo says otherwise; confirm the account/context mapping before acting.
 - Severity: SEV1/P1 = patient-impacting, dispensing halted, PHI exposure, or data integrity in doubt.
 - Every alert that pages must link to a runbook; every backup must have a tested restore procedure.
