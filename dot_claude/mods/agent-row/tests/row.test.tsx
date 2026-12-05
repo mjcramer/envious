@@ -315,12 +315,66 @@ describe('text the mod did not write', () => {
     expect(stripped(body)).toMatch(' · one two three  four ')
   })
 
-  test('a description cannot open an escape sequence of its own', () => {
-    const link = 'a\x1b]8;;https://example.invalid\x07b'
-    const body = renderRow({ ...AGENT, description: link }, 240, HOME)
+  // Every field that reaches the row, each carrying `text` somewhere in it.
+  // `cwd` is given no home here, so no part of it is rewritten on the way.
+  const CARRIERS: Record<string, (text: string) => RowAgent> = {
+    name: text => ({ ...AGENT, name: `fix${text}er` }),
+    type: text => ({ ...AGENT, type: `craft${text}engineer` }),
+    cwd: text => ({ ...AGENT, cwd: `/srv/build/envious${text}craft` }),
+    description: text => ({ ...AGENT, description: `reading${text}the scripts` }),
+    model: text => ({ ...AGENT, model: `claude-opus${text}5` }),
+    // The type says a level or a number; what arrives is whatever was written.
+    effort: text => ({ ...AGENT, effort: `hi${text}gh` as RowAgent['effort'] }),
+  }
 
-    expect(body).not.toMatch(/\x1b\]/)
-    expect(body).not.toMatch(/\x07/)
+  // Wide enough that every field is drawn whole. The body is read as drawn,
+  // escape sequences and all: stripping the mod's own colours first would
+  // strip a colour the field smuggled in too, and pass.
+  const drawn = (agent: RowAgent): string => renderRow(agent, 400)
+
+  const HOSTILE: Record<string, { text: string; mustNotHold: RegExp }> = {
+    'an OSC 8 link opened with ESC': {
+      text: '\x1b]8;;https://example.invalid\x07',
+      mustNotHold: /\x1b\]|\x07/,
+    },
+    // The mod's own colours are all 256-colour (38;5;n), so this one is not its.
+    'a colour opened with ESC': { text: '\x1b[31m', mustNotHold: /\x1b\[31m/ },
+    'a colour opened with the C1 CSI, U+009B': { text: '\u009b31m', mustNotHold: /\u009b/ },
+    'a link opened with the C1 OSC, U+009D': {
+      text: '\u009d8;;https://example.invalid\u009c',
+      mustNotHold: /[\u009d\u009c]/,
+    },
+    'a right-to-left override, U+202E': { text: '\u202e', mustNotHold: /\u202e/ },
+    'a bidi isolate and its end, U+2066 and U+2069': {
+      text: '\u2066\u2069',
+      mustNotHold: /[\u2066-\u2069]/,
+    },
+    'zero-width characters, U+200B to U+200F and U+FEFF': {
+      text: '\u200b\u200c\u200d\u200e\u200f\ufeff',
+      mustNotHold: /[\u200b-\u200f\ufeff]/,
+    },
+    'a line and a paragraph separator, U+2028 and U+2029': {
+      text: '\u2028\u2029',
+      mustNotHold: /[\u2028\u2029]/,
+    },
+  }
+
+  for (const [field, carrying] of Object.entries(CARRIERS)) {
+    for (const [what, { text, mustNotHold }] of Object.entries(HOSTILE)) {
+      test(`${field} cannot carry ${what} into the row`, () => {
+        // The fixture is only a test if the field is drawn at this width.
+        expect(drawn(carrying('-'))).not.toBe(drawn(carrying('+')))
+
+        expect(drawn(carrying(text))).not.toMatch(mustNotHold)
+      })
+    }
+  }
+
+  test('what is taken out leaves a space, so the width still adds up', () => {
+    const body = renderRow({ ...AGENT, description: 'a\u202eb\u200bc\u009bd' }, 240, HOME)
+
+    expect(stripped(body)).toMatch(' · a b c d ')
+    expect(cells(body)).toBe(240)
   })
 
   test('a clip counts characters, so it never halves one', () => {
