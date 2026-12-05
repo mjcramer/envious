@@ -44,7 +44,7 @@ const BARE: RowAgent = {
   type: 'general-purpose',
   status: 'pending',
   description: '',
-  cwd: '/srv/build/envious.infra-engineer',
+  cwd: '/srv/build/envious.craft-engineer',
   tokenCount: 0,
 }
 
@@ -277,7 +277,7 @@ describe('fields an agent may lack', () => {
   test('a row of only what is required has a dot, the type and the directory', () => {
     const body = renderRow(BARE, 120, HOME)
 
-    expect(stripped(body)).toBe('●:general-purpose  /srv/build/envious.infra-engineer')
+    expect(stripped(body)).toBe('●:general-purpose  /srv/build/envious.craft-engineer')
     expect(body.startsWith(`${YELLOW}●`)).toBe(true)
   })
 
