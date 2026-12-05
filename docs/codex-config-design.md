@@ -1,77 +1,77 @@
 # Codex CLI configuration: design
 
-Date: 2026-12-05 (PT). Status: **design, revision 2, nothing implemented**.
+Date: 2026-12-05 (PT). Status: **design, revision 3, nothing implemented**
+(step 1.1 is being built by craft-engineer).
 Author: system-designer. Scope: a Codex CLI setup managed by this repo that is
-"similar" to `dot_claude/`, including the orchestrator-led team.
+"similar" to `dot_claude/`, with a four-role team.
 Researched against Codex CLI **0.174.0** (released 2026-12-04) and OpenAI's docs as
-fetched on 2026-12-05; sources are `[S1]`..`[S27]` in section 11. Compared with
+fetched on 2026-12-05; sources are `[S1]`..`[S28]` in section 11. Compared with
 `main` at f9e2852.
-This repo carries no `regulated: false` marker, so it is treated as regulated:
-`security-reviewer` reviews this design before anything is built (section 7).
+This repo carries no `regulated: false` marker, so it is treated as regulated.
+Revision 2 (f93c1f3) was reviewed by `security-reviewer`: **APPROVE WITH CHANGES**
+for phase 1. This revision applies those changes and goes back to the reviewer to
+confirm them before step 1.2 starts.
 
-## What changed in revision 2
+## What changed in revision 3
 
-Cramer answered the open decisions. The effect on the design:
+Two inputs: Cramer's decision to try a smaller team, and the security review.
 
-| Decision | Answer | What changed |
+| Input | What changed | Where |
 |---|---|---|
-| D0 cleared for regulated repos | **Yes.** Sign-in not stated | No longer a blocker; one open line in section 8 |
-| D1 shape | **"I want the agent team."** | Revision 1 recommended role sessions and no team. Replaced by section 5: a Codex orchestrator that launches each specialist as its own headless Codex process in its own crew workspace, reviews through a read-only reviewer process, and integrates and pushes through `crew` |
-| D2 pushing | **Codex may push; PRs need his yes.** Same rules as the Claude orchestrator | Revision 1 forbade pushing. Section 3.3 is new: still no profile with network access; `crew push` is the one allowed push path and builds the refspec itself |
-| D3 approvals | **Him** (`user`) | As recommended |
-| D4 plain `codex` in his checkout | **Undecided** | Designed for read-only; section 5.7 says what changes otherwise |
-| D5 templates | **Yes**, with byte-identity tests | Section 4 is now a decision; the orchestrator text is split into shared and per-tool parts |
-| D6 models | **OK**: model unset, effort only | As recommended |
-| D7 Linux install | **"Latest release."** | Revision 1 pinned a version. Section 6.2 is new: newest release, SHA-256 checked, signature checked where possible, adopted only if the offline safety probes pass |
-| D8 `/etc/codex` floor | **OK**: deferred | As recommended |
+| **Four roles**: lead, engineer, reviewer, solo | Seven specialists became two launched roles. One section says how infra, hardware, spike, design and incident work are covered and what adding a role takes. Two role profiles instead of seven; four shared role texts instead of nine | 5.1, 4, 6.1, 7 |
+| **R1** (critical): `allow` runs outside the sandbox | The `allow` rule on `git add/commit/fetch` is gone, and so is the one on read-only `gh`. **The only `allow` rules are six `crew` verbs.** Commits are made by `crew` (`crew commit`, the supervisor's leftovers commit); fetch is `crew fetch`. V5 is retired | 3.1, 5.4, B |
+| **R2**: secrets and environment | Command environment is an allowlist; agent sockets and credential variables are always dropped; the secret-path list grew from 12 to about 45 entries and lives in one data file with a two-way parity test | 3.5, A |
+| **R3**: install integrity | Signature check is mandatory and fail-closed on Linux. Until the signing identity has been read from a real bundle (V16) the version is **held at one Cramer verified by hand**. After that: newest stable release at least 7 days old. Safe unpacking, `bwrap` provenance, AppArmor profile only, macOS team-ID check | 6.2 |
+| **R4**: probe gate at launch | `~/.local/bin/codex` is a launcher that refuses a binary with no recorded probe pass | 6.3 |
+| **R5**: project-level `.codex/` | Self-test and launcher refuse a trusted project that has `.codex/`; `crew` refuses to launch into a workspace that has one; six more paths are gate triggers | 3.6 |
+| **R6**: allow-list test | The config test accepts an `allow` only on a listed `crew` verb | 7 |
+| Hooks off for `crew`'s git calls | One hardened git wrapper; LFS and secret scanning handled explicitly | 3.4 |
+| `crew` as the privileged component | A nine-point contract with a test per point, built and reviewed **before** any `allow` rule ships | 3.4 |
+| Cross-tool exposure | Claude-side deny entry, `crew` deployed read-only, `chezmoi verify`; residual risk stated | 3.8 |
+| Probes | V19-V25 added; three gating lists | 9 |
+| Data at rest and egress | History off, run logs pruned, web search off, a compliance checklist | 3.5, 9 |
+| Decisions not yet answered | Designed to the conservative position, one "assumed, open" table | 8 |
 
-Also updated for `main` (f9e2852): the `agent-row` mod replaced
-`subagentStatusLine`, and `Edit(~/.claude/mods/**)` joined the deny list
-(section 2). New decisions this revision raises are N1-N6 in section 8.
+Three things I could not make fit as asked, each raised again in section 9:
+the review's "refuse if `pushInsteadOf` is set in any scope" collides with the
+`pushInsteadOf` this repo deploys on purpose (3.4, point 3); "keyring where one
+exists" is only the safer choice if V19 comes out well (3.5); and the secret
+list cannot be identical for both tools (3.5).
 
 ## Conclusions
 
-1. **The team is built from processes, not from Codex subagents.** Native
-   subagents inherit the parent's directory, sandbox and approvals [S12], so they
-   cannot be a specialist in its own workspace or a read-only reviewer. Instead
-   the lead runs `crew codex start <role> <task>`: `crew` makes the usual
-   `<repo>.<role>.<task>` workspace on `agent/<role>/<task>` and starts a headless
-   `codex exec` there under that role's profile and sandbox. Native subagents are
-   kept only for read-only exploration inside the lead.
-2. **No Codex profile gets network access or a writable `.git`, the lead
-   included.** Everything that changes git state or leaves the machine goes
-   through one of six `crew` verbs that a rule lets out of the sandbox (two of
-   them only after Cramer's prompt), and each verb validates its own arguments. That is how pushing works
-   without reopening the deny-list problem: `crew push <name>` takes a name, not a
-   refspec, and can only produce
-   `git push origin agent/orchestrator/<task>:refs/heads/cramer/<name>`.
-3. **Boundary, gate, speed bump.** The OS sandbox is the boundary. `crew`'s
-   checks are a gate we own and test. Codex's command rules are a speed bump that
-   routes commands; when a rule fails to match, the command lands back in the
-   sandbox and, if it needs the network, in front of Cramer. Section 3.3 lists
-   what is left exposed.
-4. **Most team invariants become stronger than on the Claude side, and three
-   things are lost** (section 5.5, 5.6). Stronger: his checkout is unwritable for
-   every specialist, the reviewer cannot write at all, the reviewed SHA is bound
-   to the merged SHA by code, the push target is built by code, and a PR always
-   stops at a prompt. Lost: a headless specialist cannot be approved for anything,
-   so it cannot use the network (dependency installs, `terraform plan` against
-   real state, `kubectl`, `ssh`); the lead cannot make its own small changes; and
-   there is no live view of the team or mid-run steering.
-5. **One source for the rules: shared chezmoi partials** (decided). Rule sections
-   and role texts render into both tools' files; golden tests keep the Claude
-   output byte-identical. The command deny list is not shared; secret paths are
-   kept in step by a parity test.
-6. **"Latest" on Linux can be integrity-checked but not fully authenticated
-   today.** Releases carry a SHA-256 per asset and Sigstore bundles for the Linux
-   binaries; OpenAI's installer checks only the SHA-256, and I found no published
-   verification identity for the signatures [S25][S26][S27]. The design adds what
-   a pin would have given in another form: a new release is adopted only after
-   the offline safety probes pass on it.
-7. **Findings that differ from the original brief** (unchanged): `codex` is still
-   in `packages.yaml` as a Homebrew cask (line 68; 972c155 removed the formula on
-   2026-05-09, 2225954 added the cask a day later), so macOS already installs it;
-   and `docs/` is not in `.chezmoiignore`, so this file deploys to `~/docs/`.
+1. **Four roles, two of them launched.** The lead (plain `codex`, the
+   orchestrator) launches an `engineer` in its own workspace and a `reviewer`
+   that cannot write. `solo` is Cramer's own single-agent session. Each launched
+   role is a separate headless `codex exec` process started by `crew`, because
+   native Codex subagents share the parent's directory and sandbox [S12].
+2. **No profile has the network or a writable `.git`, and nothing but `crew`
+   leaves the sandbox without a prompt.** Six `crew` verbs are allowed by rule;
+   two more (`push`, `pr`) always prompt. No `git`, `gh`, interpreter or build
+   tool is ever on the allow list.
+3. **`crew` is now the privileged component and is designed as one**: its own git
+   environment and config, hooks off, the repository found from recorded state,
+   the push URL pinned, every argument validated, the caller's role taken from
+   the process tree. That contract is built, tested and reviewed first
+   (step 2.1), before the verbs that depend on it.
+4. **Boundary, gate, speed bump.** The OS sandbox is the boundary. `crew` is a
+   gate we own and test. Codex's command rules are a speed bump: when one fails
+   to match, the command lands back in the sandbox and, if it needs the network
+   or `.git`, in front of Cramer.
+5. **Linux installs are signature-checked or they do not happen.** Phase 1 ships
+   with the version held at one Cramer verified by hand, the same shape as the
+   pinned Nerd Font. "Latest" (his answer to D7) switches on only after V16, and
+   then means the newest stable release at least 7 days old.
+6. **One source for the rules and for the secret paths.** Rule sections and the
+   four shared role texts render from chezmoi partials with byte-identity tests
+   for the Claude output. Secret paths come from `.chezmoidata/agent-secrets.yaml`.
+7. **What he loses against the Claude team** is unchanged from revision 2 and
+   larger with one generalist: a headless engineer cannot use the network, so
+   infrastructure and hardware work that needs live state stays with the Claude
+   team or an interactive session (5.1, 5.7).
+8. **Findings that differ from the original brief** (unchanged): `codex` is in
+   `packages.yaml` as a Homebrew cask (line 68), so macOS already installs it;
+   `docs/` is not in `.chezmoiignore`, so this file deploys to `~/docs/` (N6).
 
 ## 1. What Codex supports today
 
@@ -80,23 +80,21 @@ From a primary source unless marked. Unconfirmed items are in section 9.
 | Area | Finding | Source |
 |---|---|---|
 | Docs location | `developers.openai.com/codex/*` 308-redirects to `learn.chatgpt.com/docs/*` | observed 2026-12-05 |
-| Config | `~/.codex/config.toml` (`CODEX_HOME` moves it). Layers, lowest first: user config, profile file, trusted project `.codex/config.toml`, CLI `-c`/flags | [S2] |
-| Profiles | One file per profile, `~/.codex/<name>.config.toml`, top-level keys, selected with `--profile/-p`. Since 0.134.0 `[profiles.x]` tables are no longer read | [S2][S14] |
-| Instructions | `~/.codex/AGENTS.md`, then one file per directory from the project root to cwd, concatenated, later wins; 32 KiB cap (`project_doc_max_bytes`). `developer_instructions` (string) is injected before `AGENTS.md` | [S3][S4] |
-| Sandbox | `read-only`, `workspace-write`, `danger-full-access`. In `workspace-write`, `.git` (including a linked worktree's resolved gitdir), `.codex`, `.agents`, `.aws` under a writable root are read-only and the network is off. macOS Seatbelt; Linux `bwrap` + seccomp | [S8][S10] |
+| Config | `~/.codex/config.toml` (`CODEX_HOME` moves it). Layers, lowest first: user config, profile file, **trusted project `.codex/config.toml`**, CLI `-c`/flags | [S2] |
+| Profiles | One file per profile, `~/.codex/<name>.config.toml`, selected with `--profile/-p` (since 0.134.0) | [S2][S14] |
+| Instructions | `~/.codex/AGENTS.md`, then one file per directory from the project root to cwd; 32 KiB cap. `developer_instructions` is injected before `AGENTS.md` | [S3][S4] |
+| Sandbox | `read-only`, `workspace-write`, `danger-full-access`. In `workspace-write`, `.git` (including a linked worktree's gitdir), `.codex`, `.agents`, `.aws` under a writable root are read-only and the network is off. macOS Seatbelt; Linux `bwrap` + seccomp | [S8][S10] |
+| `bwrap` on Linux | "Codex uses the first `bwrap` executable it finds on `PATH`. If no `bwrap` executable is available, Codex falls back to a bundled helper". A missing or unusable one produces "a startup warning" | [S10] |
 | Approvals | `approval_policy`: `on-request`, `never`, `granular`. `approvals_reviewer`: `user` or `auto_review` | [S1][S8] |
 | Permission profiles (**beta**) | `[permissions.<name>]`: `extends`, `filesystem` entries `read`/`write`/`deny`, `network`. Selected by `default_permissions`. **Ignored if `sandbox_mode` or `--sandbox` appears in any layer** | [S1][S9] |
-| Command rules (**experimental**) | Starlark `prefix_rule(pattern, decision, justification, match, not_match)` in `~/.codex/rules/*.rules`. `allow` (run **outside the sandbox** without asking), `prompt`, `forbidden`; strictest match wins. The first pattern token may be an absolute path. A `bash -lc` chain of plain words is split and each command judged; a script with redirection, substitution, variables or globs is judged as one opaque command | [S5][S6] |
-| Non-interactive | `codex exec`: prompt as argument or stdin; "by default ... runs in a read-only sandbox"; final message on stdout, `-o` to a file, `--json` events, `--output-schema`; `codex exec resume <id>` reuses directory and sandbox. A run that cannot surface an approval fails that action | [S12][S24] |
-| Hooks | On by default; no worktree or cwd event; a changed hook file is **skipped until re-trusted** through `/hooks` | [S11] |
-| Subagents | `~/.codex/agents/<name>.toml` (`name`, `description`, `developer_instructions`, optional `model`, effort). They inherit the parent's sandbox and approvals; `sandbox_mode` in an agent file does not override. "Custom agent instructions can ask an agent to avoid edits, but they don't create a separate read-only sandbox." | [S12] |
-| Skills | `~/.agents/skills/<name>/SKILL.md`; invoked as `$name` or implicitly | [S13] |
-| Worktrees | `--worktree` is a boolean; managed worktrees in `$CODEX_HOME/worktrees`, detached HEAD, 15 most recent kept | [S14][S15] |
-| TUI | `tui.status_line`, `tui.terminal_title` take built-in item ids; `tui.notifications` | [S1][S3] |
-| Auth | `codex login` (ChatGPT), `--with-api-key`, `--device-auth`. `~/.codex/auth.json` is plaintext unless `cli_auth_credentials_store` selects the keyring. `codex exec` reuses the saved login | [S16][S24] |
-| Managed floor | `/etc/codex/requirements.toml` constrains user config | [S17] |
-| Install | Official installer, `npm`, `brew install --cask codex`, or release assets `codex-<triple>.tar.gz` (`x86_64`/`aarch64` `unknown-linux-musl`, both Apple triples) | [S19][S21] |
-| Release integrity | Each release asset has a `digest: sha256:...` in the GitHub API. The installer checks a `codex-package_SHA256SUMS` file against that digest and the archive against the file; it checks no signature. Linux binaries have `codex-<triple>.sigstore` bundles signed keyless by `cosign` in CI | [S25][S26][S27] |
+| Command rules (**experimental**) | Starlark `prefix_rule(...)` in `~/.codex/rules/*.rules`. `allow` runs the command **outside the sandbox** without asking; `prompt`; `forbidden`; strictest match wins. Argv prefixes only. A script with redirection, substitution, variables or globs is judged as one opaque command | [S5][S6] |
+| Non-interactive | `codex exec`: prompt as argument or stdin; "by default ... runs in a read-only sandbox"; `-o`, `--json`, `--output-schema`; `codex exec resume <id>`. A run that cannot surface an approval fails that action | [S12][S24] |
+| Hooks | On by default; a changed hook file is skipped until re-trusted | [S11] |
+| Subagents | `~/.codex/agents/<name>.toml`. They inherit the parent's sandbox, approvals and directory | [S12] |
+| Auth | `codex login`. `~/.codex/auth.json` is plaintext unless `cli_auth_credentials_store` selects the keyring | [S16][S24] |
+| Release contents | `codex-package-<triple>.tar.gz` holds `bin/codex`, `bin/codex-code-mode-host`, `codex-path/rg`, `codex-resources/bwrap`, `codex-package.json` | [S25] |
+| Release integrity | Each asset has a `digest: sha256:...` in the GitHub API. OpenAI's installer checks SHA-256 only, unpacks with a plain `tar -xzf`, and does not filter prereleases itself | [S25][S27] |
+| Release signing | Linux binaries and the Linux package archives are signed keyless with `cosign` by `.github/workflows/rust-release.yml`, triggered by tags `rust-v*.*.*`; bundles are `<asset>.sigstore`. macOS binaries are code-signed and notarized. **No verification identity is published** | [S26][S28] |
 
 ## 2. Mapping: Claude setup to Codex
 
@@ -106,34 +104,26 @@ D = maps directly, C = maps with changes, N = no equivalent (and what replaces i
 |---|---|---|
 | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md`: shared sections from the same partials, intro and **Git** section written for Codex | C |
 | Repo `AGENTS.md` / `CLAUDE.md` | Read natively; `project_doc_fallback_filenames = ["CLAUDE.md"]` | D |
-| `regulated: false` marker | The lookup is three git commands; `crew` runs them (`crew regulated`) instead of the lead reading prose | C, now code |
+| `regulated: false` marker | `crew regulated` runs the lookup; `crew integrate` uses it | C, now code |
 | `defaultMode: auto` | `approval_policy = "on-request"`, reviewer `user` (D3), plus the sandbox | C |
-| `permissions.allow` (71 `Bash(...)` prefixes, `Edit(**)`, `Read(**)`) | Nearly all unnecessary: nothing inside the workspace asks. `allow` rules only for `git add`/`commit`/`fetch`, read-only `gh`, and the `crew` verbs | C, inverted |
+| `permissions.allow` (71 `Bash(...)` prefixes, `Edit(**)`, `Read(**)`) | Unnecessary: nothing inside the workspace asks. The only `allow` rules are six `crew` verbs | C, inverted |
 | `permissions.ask` (16) | `prompt` rules; all of them also stop at the sandbox | D |
 | `permissions.deny`, prefix-shaped, 28 of 81 command entries | `forbidden` rules | D |
-| `permissions.deny`, glob-in-the-middle, 53 of 81 (`git push *--force*`, `git -C * push *`, `gh api *--method PUT*`) | **No rule can say this.** Replaced by: raw `git push` forbidden, the only push path is `crew push`, `gh api` always asks, and every other spelling falls to the network-off sandbox | N, backstopped |
-| `deny` on `Read(...)` of secrets (15) and `Edit(./.env*)` (2) | `deny` entries in the permission profiles; applies to shell reads too | C, stronger, beta |
-| `deny` on `Edit(~/.claude/**)` (9 entries, now including `mods/**`) | Sandbox: `~/.claude` and `~/.codex` are outside every writable root | D, stronger |
-| Hook `title.py` | `tui.terminal_title = ["spinner", "project", "git-branch"]` | C |
-| Hook `printf '\a'` on Stop | `tui.notifications` | D |
-| Hooks `WorktreeCreate` / `WorktreeRemove` | None. `crew codex start` creates the workspace before Codex runs | N, replaced |
-| Hook `SubagentStop` (`crew hook-stop`) | `crew`'s supervisor commits leftovers when its `codex exec` child exits | N, replaced |
-| `statusLine` script | `tui.status_line`, built-in items only | C |
-| `agent-row` mod (`CLAUDE_CODE_PLUGIN_DIRS`, was `subagentStatusLine`) | No UI hook for custom rows. `crew codex status` lists running specialists; `/subagents` covers native ones | N |
-| `"agent": "orchestrator"` | No way to start Codex *as* a named agent [S12]. The base config carries the orchestrator text, so plain `codex` is the lead | C |
-| `"model"`, `effortLevel`; `agents/*.md` `model`, `effort` | `model` unset, `model_reasoning_effort` per profile (D6) | D |
-| `agents/*.md` `tools`, `disallowedTools` | No tool lists. Read-only roles run under the read-only permission profile | C, stronger |
-| `agents/*.md` `isolation: worktree` | `crew codex start` | N, replaced |
-| `agents/*.md` `memory: user` | None; Codex memories are global, kept off | N |
-| Orchestrator: routing, delegation | The same text; delegation is `crew codex start` / `wait` | C |
-| Orchestrator: security gate | `crew review` (a read-only reviewer process) and `crew integrate`, which refuses a branch with no verdict | C, binding now code |
-| Orchestrator: integrate, push, PR | `crew integrate`, `crew push`, `crew pr` | C |
-| Orchestrator: small changes it makes itself | Not available: the lead cannot write. It launches `craft-engineer` | N |
-| `solo` | `codex -p solo`. It does not push: raw `git push` is forbidden for everyone and `crew push` is the lead's | C |
+| `permissions.deny`, glob-in-the-middle, 53 of 81 | **No rule can say this.** Raw `git push` forbidden, the only push path is `crew push`, and every other spelling falls to the network-off sandbox | N, backstopped |
+| `deny` on `Read(...)` of secrets (15) | `deny` entries in the permission profiles, from `agent-secrets.yaml`; applies to shell reads too | C, stronger, beta |
+| `deny` on `Edit(~/.claude/**)` (9 entries) | Sandbox: `~/.claude` and `~/.codex` are outside every writable root | D, stronger |
+| Hook `title.py`, bell on Stop | `tui.terminal_title`, `tui.notifications` | C |
+| Hooks `WorktreeCreate` / `WorktreeRemove` / `SubagentStop` | None. `crew codex start` creates the workspace; its supervisor commits leftovers | N, replaced |
+| `statusLine` script; `agent-row` mod | `tui.status_line` built-ins; `crew codex status` | C / N |
+| `"agent": "orchestrator"` | The base config carries the orchestrator text, so plain `codex` is the lead | C |
+| `agents/*.md` `model`, `effort` | `model` unset, `model_reasoning_effort` per profile (D6) | D |
+| `agents/*.md` `tools`, `isolation`, `memory` | Read-only profile for the reviewer; `crew codex start`; no memory | C / N |
+| Orchestrator, craft-engineer, security-reviewer, solo | lead, `engineer`, `reviewer`, `solo`, from the same role texts | C |
+| spike-engineer, system-designer, incident-responder | Not in Codex (5.1) | N |
+| Orchestrator: security gate, integrate, push, PR | `crew review`, `crew integrate`, `crew push`, `crew pr` | C, now code |
+| Orchestrator: small changes it makes itself | Not available: the lead cannot write | N |
 | `crew list / path / diff / clean` | Unchanged | D |
-| `/crew` | Skill `~/.agents/skills/crew/SKILL.md` | C |
-| No AI attribution | `commit_attribution = ""` plus the written rule | D, key partly confirmed |
-| Notion MCP | `[mcp_servers.notion]`, later if wanted | C |
+| No AI attribution | `commit_attribution = ""` plus the written rule; `crew` writes the commits | D, key partly confirmed |
 
 ## 3. Safety posture
 
@@ -142,98 +132,281 @@ D = maps directly, C = maps with changes, N = no equivalent (and what replaces i
 ```
 approval_policy     = "on-request"
 approvals_reviewer  = "user"
-default_permissions = "envious-lead"    # plain `codex`: the lead
+default_permissions = "envious-lead"    # plain `codex`: the lead (phase 3)
 ```
 
 | Permission profile | Used by | Writes | Network | Secrets |
 |---|---|---|---|---|
-| `envious-lead` | the lead (base config) | only the briefs directory (5.4) | off | denied |
-| `envious-read` | `security-reviewer`, `incident-responder` | nothing | off | denied |
-| `envious-write` | worktree specialists (rooted at their workspace), `spike-engineer` and `solo` (rooted at their directory) | the workspace, not `.git` | off | denied |
+| `envious-lead` | the lead | only the briefs directory (5.5) | off | denied |
+| `envious-read` | `reviewer`; plain `codex` until phase 3 | nothing | off | denied |
+| `envious-write` | `engineer` (rooted at its workspace), `solo` (rooted at its directory) | the workspace, not `.git` | off | denied |
 
-No profile turns the network on or makes `.git` writable. No layer sets
-`sandbox_mode` and nothing passes `--sandbox`: either one silently drops the
-permission profile and its deny entries [S9].
+No layer sets `sandbox_mode` and nothing passes `--sandbox`: either one silently
+drops the permission profile and its deny entries [S9]. The launcher refuses
+those flags (6.3).
 
-An agent has exactly three ways to affect anything outside its sandbox:
+An agent has exactly two ways to affect anything outside its sandbox:
 
-1. **A `crew` verb** allowed by rule (table in 5.3). It runs unsandboxed, so it is
-   written to accept only names and validate everything else itself.
-2. **A handful of narrow `allow` rules**: `git add`, `git commit`, `git fetch`,
-   read-only `gh`.
-3. **An approval prompt that Cramer answers.**
+1. **A `crew` verb allowed by rule** (5.4). It runs unsandboxed, so it is written
+   to the contract in 3.4.
+2. **An approval prompt that Cramer answers.** A headless role has no one to ask,
+   so for it this path does not exist.
+
+There is no third way. Revision 2 had one, an `allow` on `git add`, `git commit`,
+`git fetch` and read-only `gh`. The review showed why that was wrong: `allow`
+means unsandboxed, so `git fetch --upload-pack=<cmd>` runs a command,
+`git commit` runs the repo's hooks, `git commit -F <file>` reads a denied file,
+a fetch URL carries data out, and the read-only roles could write `.git`.
 
 ### 3.2 Why not give the lead the network
 
 | Option | What holds the line | Verdict |
 |---|---|---|
-| **P1. No network anywhere; `crew push` is the push path (recommended)** | Sandbox for everything else; `crew`'s own checks for the push | The refspec is built by code. Costs: `crew` grows, and its correctness matters |
-| P2. Raw `git push` as a `prompt` rule | Cramer reading every push command | Simple, but it asks on every push (he said push without asking) and nothing checks the target |
-| P3. A lead profile with network and writable `.git` | Prefix rules only | Every gap in section 2 returns: `git push -u origin main`, `gh -R x pr merge`, `git -C` forms. Rejected |
-| P4. P1 with `crew push` as `prompt` | Both | The rollout state until the probes pass (step 3.6), then P1 |
+| **P1. No network anywhere; `crew push` is the push path, behind a prompt (chosen)** | Sandbox for everything else; `crew`'s checks; Cramer's keypress | The refspec and URL are built by code |
+| P2. Raw `git push` as a `prompt` rule | Cramer reading every push command | Nothing checks the target |
+| P3. A lead profile with network and writable `.git` | Prefix rules only | Every gap in section 2 returns. Rejected |
+| P4. P1 with `crew push` as `allow` | `crew` alone | His stated rule (D2). Not shipped: the flip is his own edit (N2) |
 
 ### 3.3 Pushing (D2)
 
 `crew push <name> --deploy-check "<finding>"` is the only push path. It takes no
-remote, no refspec and no flags that reach git. Before pushing it checks, and
+remote, no refspec and no flag that reaches git. Before pushing it checks, and
 refuses on any failure:
 
-1. Caller is the lead: `CREW_ROLE` is `orchestrator` or unset at a terminal (5.4).
-2. `<name>` matches `^[a-z0-9][a-z0-9._-]{0,60}$`. The target is always
-   `refs/heads/cramer/<name>`, so it can never be the base, `main` or `master`.
+1. The caller is the lead (3.4, point 6).
+2. `<name>` matches `^[a-z0-9][a-z0-9._-]{0,60}$` and
+   `git check-ref-format refs/heads/cramer/<name>` accepts it. The target is
+   always `refs/heads/cramer/<name>`, so it can never be the base or `main`.
 3. The source is the integration branch `agent/orchestrator/<task>` in
    `<repo>.orchestrator`, clean, and
-   `git log --first-parent <his-branch>..HEAD` lists only merge commits made by
-   `crew integrate` (orchestrator step 3).
-4. `git ls-remote --exit-code --heads origin cramer/<name>` exits 2, or `crew`
+   `git log --first-parent <his-branch>..HEAD` lists only merge commits whose
+   second parent has a recorded `APPROVE` (or, in a marked repo, a recorded
+   waiver).
+4. The remote: `origin`'s URL passes the pinning in 3.4, point 3.
+   `git ls-remote --exit-code --heads <url> cramer/<name>` exits 2, or `crew`
    itself pushed that branch for this task. Never `--force`, never `+`.
 5. Deploy exception, the mechanical half: if the integration diff touches a CI/CD
    definition (`.github/workflows/`, `Jenkinsfile`, `.circleci/`, `.buildkite/`,
    `atlantis.yaml`, `.gitlab-ci.yml`) it does not push and prints the command for
-   Cramer. The other half is the lead's judgement: it must pass `--deploy-check`
-   with what it found in the workflow triggers, which `crew` prints and records.
+   Cramer. The other half is the lead's judgement, passed as `--deploy-check`,
+   which `crew` prints (control characters stripped) and records.
+6. Secrets: a pinned `gitleaks` scans `<his-branch>..HEAD` with a config `crew`
+   supplies, not the repo's. A finding refuses the push and prints it redacted.
+   This replaces the secret-scan hooks that hooks-off disables.
+7. Git LFS: if the pushed range touches a path whose attributes set `filter`,
+   it refuses and prints the commands for Cramer. An explicit `git lfs push`
+   step can replace the refusal later; refusing is the first cut.
 
-Then it runs `git push origin agent/orchestrator/<task>:refs/heads/cramer/<name>`
-and prints the step-4 material: the first-parent log, `git diff --stat`, and his
-unpushed commits that rode along.
+Then it runs, with hooks off,
+`git push <resolved-url> agent/orchestrator/<task>:refs/heads/cramer/<name>`
+and prints the first-parent log, `git diff --stat`, and his unpushed commits that
+rode along.
 
 `crew pr <name>` runs `gh pr create --head cramer/<name> --base <base> --fill` for
-a branch `crew` pushed. Its rule is `prompt`, so **every PR is a harness prompt
-Cramer answers**. There is no `crew` verb that merges a PR.
-
-**What is a boundary and what is not**
+a branch `crew` pushed. **Every PR is a harness prompt Cramer answers.** There is
+no `crew` verb that merges a PR.
 
 | Threat | Speed bump | Boundary |
 |---|---|---|
 | Raw `git push` to `main`, force push, remote delete | `forbidden` rule on `git push` | No network in any sandbox. A spelling the rule misses reaches the remote only if Cramer approves the prompt |
-| Push to the wrong ref through the allowed path | - | `crew push` builds the refspec; checks 2-4 |
-| A specialist pushes or integrates | Rules are global, so its `crew push` is allowed too | Check 1. `CREW_ROLE` is set by Codex from the profile; unsetting it needs `env` or an assignment, which no `allow` rule matches, which puts the command back in the sandbox where it has no network and no writable `.git` |
-| A planted `crew` earlier on `PATH` | - | The `allow` rules name the absolute path of `~/.claude/bin/crew`, which no sandbox can write |
+| Push to the wrong ref or the wrong remote through the allowed path | - | `crew push` builds the refspec and the URL; checks 2-4 |
+| A specialist pushes or integrates | Rules are global, so its `crew push` would prompt too | Check 1; a headless role's prompt fails closed |
+| A planted `crew` earlier on `PATH` | - | The rules name the absolute path of `~/.claude/bin/crew`, which no sandbox can write |
 | PR merge | `forbidden` on `gh pr merge`; `gh api` prompts | No network; no `crew` verb |
 | PR opened without his yes | - | `prompt` rule; and without the rule, no network |
-| A push that triggers a deploy | Check 5 (CI definitions changed) | None for "this workflow deploys": the lead's judgement, written |
+| A push that triggers a deploy | Check 5 | None for "this workflow deploys": the lead's judgement, written |
+| Workspace content runs as a git hook during push, merge or commit | - | Hooks off in every git call `crew` makes (3.4) |
 
-**Remaining exposure, plainly:**
+**Remaining exposure, plainly:** Cramer approving a raw networked command (the
+lead is told never to ask for a raw `git push` or `gh pr`, and he should refuse
+one); a bug in `crew`; the rule engine, which is experimental and has an open bug
+that skips rules for scripts containing `~` or `$HOME` [S7] (a skipped `allow`
+means a prompt; a skipped `forbidden` means the sandbox decides); and his own
+unpushed commits, which ride along ungated as today and are listed.
 
-- **Cramer approving a raw networked command.** Any command can still ask. The
-  lead is told never to request approval for a raw `git push` or `gh pr`, and he
-  should refuse one.
-- **`crew` itself.** A bug in checks 1-5 is a hole. It is a small amount of code
-  we own, with tests against a scratch remote (step 3.4). All git calls take argv lists,
-  never a shell string.
-- **Git hooks.** `crew push` and `git commit` run the repo's hooks unsandboxed. A
-  repo whose `core.hooksPath` points into the tree (`pre-commit`, husky) lets
-  workspace content run outside the sandbox. Claude has the same exposure with no
-  sandbox at all; `security-reviewer` should say whether `crew push` should run
-  with hooks disabled.
-- **The rule engine.** It is experimental; an open bug skips rules for scripts
-  containing `~` or `$HOME` [S7]. A skipped `allow` means a prompt (safe). A
-  skipped `forbidden` means the sandbox decides (safe when the command needs the
-  network or `.git`, not when it needs neither: `gh auth token`, see V1).
-- **What is pushed.** Cramer's own unpushed commits ride along ungated, as today;
-  `crew push` lists them.
+### 3.4 `crew` as the privileged component
 
-### 3.4 What enforces each written rule
+Everything `crew` does for a Codex agent runs outside the sandbox on that
+agent's word. The contract below is step 2.1: built, tested in
+`tests/crew-priv-test.py` with hostile fixtures, and reviewed before any verb
+that uses it gets a rule. `crew` stays one Python file; machine-specific values
+(absolute paths of `git`, `gh`, `ssh`, `gitleaks` and the launcher; allowed push
+owners) come from `~/.config/crew/config.toml`, rendered read-only by chezmoi.
+
+**One git wrapper, `priv_git()`, for every unsandboxed git call:**
+
+```
+env:   built from nothing: HOME, USER, LANG, PATH=<fixed system dirs>,
+       GIT_CONFIG_GLOBAL=~/.config/crew/gitconfig, GIT_CONFIG_NOSYSTEM=1,
+       GIT_CEILING_DIRECTORIES=<parent of the work tree>, GIT_TERMINAL_PROMPT=0,
+       GIT_EDITOR=true. Nothing inherited; no caller GIT_* survives.
+argv:  <abs git> --no-pager --git-dir=<recorded> --work-tree=<recorded>
+       -c core.hooksPath=/dev/null -c core.fsmonitor=false
+       -c submodule.recurse=false -c core.sshCommand=<abs ssh>
+       -c protocol.ext.allow=never <subcommand> ...
+flags: --no-verify on commit, merge and push; --no-edit on merge;
+       --no-ext-diff --no-textconv on any diff; --no-recurse-submodules on
+       fetch and push; --end-of-options before every caller-derived value.
+```
+
+`~/.config/crew/gitconfig` is deployed by chezmoi and holds identity and commit
+signing only (the same values as the main git config; a test keeps them equal).
+It has no `filter`, no `url` rewrite, no credential helper, no alias. Commits
+`crew` makes are therefore signed with Cramer's key, as agent commits are today.
+
+| # | Point | Design | Test (refuses or holds) |
+|---|---|---|---|
+| 1 | Environment | `priv_git()` above. `gh` and the `codex` child get the same treatment: an allowlisted environment that `crew` builds, never the caller's | A caller exporting `GIT_DIR`, `GIT_SSH_COMMAND`, `GIT_CONFIG_COUNT`, `GIT_EXEC_PATH`, a fake `git` first on `PATH`: none takes effect |
+| 2 | Repo discovery | The repository and work tree come from `crew`'s records: the run record for a specialist, the session record's launch directory for the lead (point 6). Never the calling command's directory. The workspace's gitdir must resolve under the recorded common dir | A call made from another repository, from a nested repository inside the workspace, or with a symlinked `.git`: acts on the recorded repository or refuses |
+| 3 | Remote pinning | See below | See below |
+| 4 | Arguments | Role from a fixed table (`engineer`, `reviewer`). Task `^[a-z0-9][a-z0-9-]{0,47}$`. Branch `^agent/[a-z0-9-]+/[a-z0-9._-]+$`, no `..`, resolved with `rev-parse --verify --end-of-options`. `<name>` as in 3.3. No argument may begin with `-`. Nothing is passed through to `git`, `gh` or `codex` | Option-shaped names, `..`, `@{...}`, a tag or SHA where a branch is expected, an unknown role, an extra argument |
+| 5 | Brief files | `realpath` inside `~/.local/state/crew/briefs/<repo>/`; opened with `O_NOFOLLOW`; a regular file; at most 64 KiB; valid UTF-8. `crew` copies it into the run record and passes the copy on stdin | A symlink to a secret, a path outside the directory, a FIFO, an oversized file |
+| 6 | Role check | On every lead verb and on `commit`. The role comes from the process tree: the launcher records `{pid, start time, profile, directory}` for each Codex session, the supervisor does the same for each run, and `crew` takes the nearest recorded ancestor. `CREW_ROLE` is a second check that must agree. No recorded ancestor and a terminal: Cramer. Anything else: refuse | An engineer run calling `integrate`, `push`, `review`, `codex start`; the same with `CREW_ROLE=orchestrator` prefixed; a stale record with a reused pid |
+| 7 | Reviewer input | `crew review <branch>` takes a branch and nothing else. `crew` writes the reviewer's prompt from a fixed template plus the base and tip SHAs. No text from the lead or the author reaches it; the author's report is not included | A second argument; a branch whose name carries prompt text |
+| 8 | Printed text | Anything that came from an agent (deploy check, reports, commit subjects, branch names) is printed with control, escape, bidi-override and zero-width characters removed, and length-capped | The vectors the `agent-row` tests already use |
+| 9 | Gate records | A verdict records the reviewer's run id, the tip SHA and the merge-base SHA. `integrate` requires the run record to exist, to be a `reviewer` run that finished, and both SHAs to match what it is about to merge | A hand-made record with no run; a record for another SHA; his branch moved so the merge base differs |
+
+**Point 3, remote pinning, and one conflict with the review.** The review asked
+`crew push` to refuse when `pushurl`, `url.*.insteadOf`/`pushInsteadOf`, a
+repo-level `credential.helper` or `core.sshCommand` is set **in any scope**.
+Finding: this repo's own git config sets
+`[url "ssh://git@github.com/"] pushInsteadOf = "https://github.com/"` globally,
+on purpose (`private_dot_config/git/readonly_config.tmpl`, with the reason in its
+comment). Read literally, the requirement refuses every push on every machine
+this repo provisions. The design below meets the intent a different way, and the
+reviewer should confirm or reject it:
+
+- Global and system config are **not read at all** by `priv_git()` (point 1), so
+  no rewrite, helper or ssh command from those scopes can apply.
+- Repo and worktree config are checked against an **allowlist of keys**
+  (`core.repositoryformatversion`, `core.filemode`, `core.bare`,
+  `core.logallrefupdates`, `core.ignorecase`, `core.precomposeunicode`,
+  `extensions.worktreeconfig`, `remote.origin.url`, `remote.origin.fetch`,
+  `remote.origin.gh-resolved` (written by `gh`), `branch.*.remote`,
+  `branch.*.merge`, `branch.*.agent-*`, `user.name`, `user.email`). Any other
+  key, including every `url.*`, `pushurl`,
+  `credential.*`, `core.sshCommand`, `filter.*`, `include.*`, refuses and names
+  the key. The list is extendable in `~/.config/crew/config.toml`.
+- `crew` reads `remote.origin.url`, requires it to be a GitHub URL whose owner is
+  on the allowed-owners list (N8), rewrites `https://github.com/` to
+  `ssh://git@github.com/` itself, and pushes to that literal URL, not to the
+  name `origin`. The URL is recorded in `pushes.json`.
+
+**Costs of hooks off.** Repos that rely on a pre-commit or pre-push hook lose it
+for commits and pushes made through `crew`: secret scanning is replaced by
+`gitleaks` at push (3.3, check 6); formatters and linters are not replaced, so
+the engineer's brief tells it to run them. Git LFS: `priv_git()` has no LFS
+filter, so `crew commit` refuses when a changed path has a `filter` attribute
+and `crew push` refuses as in 3.3. A repo that uses LFS for files agents touch
+is out of scope for the Codex team in this cut.
+
+### 3.5 Secrets, environment, data at rest
+
+**Environment of every command (R2).** An allowlist. Appendix A has the draft.
+
+- Kept: `HOME`, `PATH`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TERM`,
+  `TMPDIR`, `TZ`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`,
+  `XDG_STATE_HOME`, `JAVA_HOME`, `CARGO_HOME`, `RUSTUP_HOME`, `GOPATH`. A tool
+  that needs another variable gets it added by name.
+- Always dropped, listed explicitly so no later include can re-admit them:
+  `SSH_AUTH_SOCK`, `GPG_AGENT_INFO`, `DBUS_SESSION_BUS_ADDRESS`, `DOCKER_HOST`,
+  `KUBECONFIG`, and (my addition) `XDG_RUNTIME_DIR`, which is the directory those
+  sockets live in.
+- Excluded by pattern: Codex's defaults (`*KEY*`, `*SECRET*`, `*TOKEN*`) plus
+  `*PASSWORD*`, `*PASSWD*`, `*CREDENTIAL*`, `*AUTH*`, `DATABASE_URL`.
+- Dropping a variable hides the address, not the socket. Whether the sockets
+  themselves are reachable is V19.
+
+**Secret paths: one list.** `.chezmoidata/agent-secrets.yaml` holds every path
+and glob, each tagged with the tools it applies to. Codex's three permission
+profiles render their `deny` tables from it. The paths, grouped:
+
+- Keys and agents: `~/.ssh`, `~/.gnupg`, `~/.password-store`,
+  `~/.local/share/keyrings`, `~/.config/op`, `~/.config/sops`, `~/.vault-token`.
+- Cloud and clusters: `~/.aws`, `~/.azure`, `~/.config/gcloud`, all of `~/.kube`,
+  `~/.docker/config.json`, `~/.databrickscfg`, `~/.terraformrc`,
+  `~/.terraform.d/credentials.tfrc.json`.
+- Source hosts and registries: `~/.config/gh`, `~/.git-credentials`,
+  `~/.config/git/credentials`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`,
+  `~/.cargo/credentials.toml`, `~/.m2/settings.xml`, `~/.sbt/.credentials`,
+  `~/.ivy2/.credentials`, `~/.gradle/gradle.properties`.
+- The agents' own state: `~/.codex/auth.json`, `~/.codex/sessions`,
+  `~/.codex/history.jsonl`, `~/.claude/.credentials.json`, `~/.claude.json`,
+  `~/.claude/projects`, `~/.config/chezmoi`.
+- Browser profiles: `~/.mozilla`, `~/snap/firefox`, `~/.config/google-chrome`,
+  `~/.config/chromium`, `~/.config/BraveSoftware`, and on macOS
+  `~/Library/Application Support/{Google/Chrome,Firefox,BraveSoftware}`,
+  `~/Library/Safari`, `~/Library/Cookies`, `~/Library/Keychains`.
+- Inside any workspace: `**/.env`, `**/.env.*`, `**/*.pem`, `**/*.key`,
+  `**/id_rsa*`, `**/id_ed25519*`, `**/.mise.local.toml`, `**/*mise*.local.toml`.
+
+**Parity, both directions** (`tests/agent-secrets-test.py`): every entry tagged
+for a tool appears in that tool's rendered config, and every secret-path deny in
+either tool's config comes from the list. Two things are not as the review
+phrased them, and the reviewer should confirm:
+
+- **The list cannot be identical for both tools.** Claude agents are told to
+  read their own transcripts under `~/.claude/projects` after a context
+  compaction; denying that path to Claude breaks its recovery. So entries carry
+  a `tools:` tag, and `~/.claude/projects` is Codex-only. Everything else
+  defaults to both.
+- **`dot_claude/settings.json` stays a hand-edited file**, and the test, not a
+  template, ties it to the list. Templating a JSON array in the middle of the
+  file Cramer edits most, and which agents are denied from editing, is a larger
+  change than this design needs. The alternative (render the `Read(...)` denies
+  from the YAML) is available and is one step, if the reviewer prefers it.
+  Either way, adding the new paths to the Claude side takes its `Read(...)`
+  deny list from 15 entries to about 55 and is a permissions change that goes
+  through the gate (step 1.3).
+
+**Data at rest and egress.**
+
+- `history.persistence = "none"`.
+- Session files under `~/.codex/sessions` cannot be turned off while
+  `crew codex resume` exists (resume reads them). They are denied to every
+  sandbox and pruned with the run records.
+- `<main>/.git/crew/runs/<run>/` keeps the brief copy, the final report and the
+  status. The event stream (`--json`), which contains everything the agent read,
+  is **not kept** unless `CREW_KEEP_EVENTS=1`. `crew codex prune` deletes
+  finished runs and session files older than 14 days; the supervisor calls it at
+  each start. Gate records and `pushes.json` are kept: they are the audit trail.
+- Credential store: `keyring` on macOS and on a Linux machine where chezmoi data
+  says one exists (V10); `file` elsewhere. Never `auto`, which hides which one
+  was used. **Caveat for the reviewer:** a keyring is the better store only if
+  the sandbox cannot reach it. A file is covered by a `deny` entry; a keyring
+  reachable over the session bus is covered by nothing. If V19 shows the bus is
+  reachable from the sandbox, `file` plus the deny entry is the stronger
+  choice on that platform and this default flips.
+- `web_search = "disabled"` (N7). Every repo is regulated unless marked, a
+  per-repo switch would need trusted project config (3.6), and a query can carry
+  what the agent just read. V22 decides whether `"cached"` is acceptable later.
+- Analytics, feedback uploads and memories off. Cloud tasks are not used.
+- No secrets or PHI belong in a brief; the brief is copied into `.git/crew/`.
+
+### 3.6 Project config and trust (R5)
+
+A trusted project's `.codex/config.toml` loads above the profile and can set
+`sandbox_mode`, which drops every deny entry [S2][S9].
+
+- **Self-test: FAIL**, not a notice, when any project marked trusted in
+  `~/.codex/config.toml` contains `.codex/`.
+- **Launcher:** refuses to start in a directory whose project root is trusted
+  and has `.codex/`. This catches a `.codex/` that arrived by `git pull` after
+  the last self-test.
+- **`crew codex start`, `resume`, `review`:** never add a trust entry, and refuse
+  a workspace that contains `.codex/` at all. V7 must show that an untrusted
+  directory's project config, rules and hooks do not load, and whether trust is
+  keyed by path or by repository (a workspace of a trusted repository may
+  inherit it).
+- **`crew integrate`** treats a branch that changes anything under `.codex/`,
+  `.agents/`, `.husky/`, or `.pre-commit-config.yaml`, `.gitattributes`,
+  `.gitmodules` as touching a gate trigger, mechanically: no waiver is accepted
+  for it in any repo (5.4).
+- V20 asks whether a sandboxed process can create `.codex/`, `.husky/` or a
+  nested `.git` in its workspace. If it can, `crew commit` refuses to commit
+  those paths, which it does anyway for `.codex/`.
+
+### 3.7 What enforces each written rule
 
 "Sandbox" is OS-enforced. "crew" is our code. "Prompt" means Cramer answers.
 "Rule" is a speed bump. "Written" is instructions only.
@@ -241,472 +414,622 @@ Cramer answers**. There is no `crew` verb that merges a PR.
 | Rule (source) | Codex enforcement | Claude today |
 |---|---|---|
 | Never merge a PR | Rule; no network, so prompt | deny list (spellings) |
-| Push only as `cramer/<name>`, never base, never force | crew; raw pushes: rule, then no network, so prompt | deny list (spellings), written |
-| PR needs his yes | Prompt | written (asked in conversation) |
-| His checkout is read-only | **Sandbox** for every worktree specialist and for the lead. `.git` is read-only everywhere, so checkout, reset, stash need a prompt. `git add`/`commit` are allowed by rule, so the lead committing what he had staged is prevented only in writing | written |
+| Push only as `cramer/<name>`, never base, never force | crew, behind a prompt; raw pushes: rule, then no network | deny list (spellings), written |
+| PR needs his yes | Prompt | written |
+| His checkout is read-only | **Sandbox** for the lead, the engineer and the reviewer. `.git` is read-only everywhere and no rule lets a raw git command out | written |
+| Commits carry no hooks' side effects and no AI attribution | crew makes them | written |
 | Never delete an agent workspace or branch | Sandbox + rule; `crew clean` refuses without a terminal | deny list, written |
 | `terraform destroy`, `kubectl delete ns`, `helm uninstall` | Rule; no network, so prompt | deny list (spellings) |
 | Database drops, KMS deletion, disabling backups or audit logs | No network, so prompt | written |
 | Bulk `rm -rf` | Sandbox confines it to the workspace | allowed, written |
 | Prod-context commands need his confirmation | No network, so **every** remote command prompts | written |
-| Nothing applied to prod or fleet by an agent | Prompt; `prompt` rules on `terraform apply`, `kubectl apply`, `helm upgrade`, `ssh`. A headless specialist cannot be approved at all | ask list, written |
-| No secret reads | **Sandbox** `deny` (beta); `*KEY*`/`*SECRET*`/`*TOKEN*` variables stripped from commands | `Read(...)` deny; written for shell |
+| Nothing applied to prod or fleet by an agent | Prompt; a headless role cannot be approved at all | ask list, written |
+| No secret reads | **Sandbox** `deny` (beta); environment allowlist | `Read(...)` deny; written for shell |
+| No secrets in what is pushed | `gitleaks` in `crew push` | hooks where a repo has them |
 | No secrets or PHI in code, commits, logs | Written | written |
 | No host modification | Sandbox; `sudo` prompts | ask on `sudo`, written |
 | Do not edit the agent rules | Sandbox | deny list |
 | Do not work around the controls | Written | written |
 
-### 3.5 Limits to know before trusting it
+### 3.8 Cross-tool exposure
 
-- **`allow` runs outside the sandbox.** The allow list never contains an
-  interpreter or build tool, and the `crew` verbs on it take names, not commands.
+Claude-side agents are not sandboxed. One of them could rewrite
+`~/.claude/bin/crew`, forge `<main>/.git/crew/gate/<sha>.json`, edit the
+launcher, or change `~/.codex/*.toml`. Designed in:
+
+- `Edit(**/.git/crew/**)` joins the Claude deny list (the existing
+  `Edit(~/.claude/**)` entries already cover `crew` itself).
+- `crew` is deployed `readonly_` (`dot_claude/bin/readonly_executable_crew`), as
+  are the launcher and `~/.config/crew/*`.
+- Both self-tests run `chezmoi verify` on `~/.claude/bin/crew`,
+  `~/.local/bin/codex`, `~/.config/crew` and the managed `~/.codex` files, and
+  fail on a difference.
+
+**Residual risk, honestly:** these stop the Edit tool and catch drift at the next
+`chezmoi apply`. They do not stop a Claude agent's Bash, which can `chmod` and
+write any of those files, or write a gate record directly. Nothing in user space
+can: such an agent can read and write whatever Cramer can. The Codex gate is
+therefore as trustworthy as the least constrained agent that has run in the same
+repository since the last verify. Closing it needs either a sandbox on the
+Claude side or records kept somewhere agents cannot reach, and neither is
+proposed here.
+
+### 3.9 Limits to know before trusting it
+
 - **Approval fatigue.** "Always allow" in the TUI appends to
-  `~/.codex/rules/default.rules`, which chezmoi does not manage. A managed
-  `forbidden` still wins; the self-test prints what has accumulated.
-- **A trusted project can change the posture**: its `.codex/config.toml`, rules
-  and hooks load above the profile [S2]. Leave projects untrusted unless you have
-  read their `.codex/`.
+  `~/.codex/rules/default.rules`, which chezmoi does not manage. That is how an
+  `allow` on `git commit` could come back. The launcher refuses to start while
+  that file holds an `allow` whose first token is `git`, `gh`, `crew`, an
+  interpreter or a build tool, and names the line.
 - **If it breaks:** an unenforceable profile is refused, not ignored [S9]. What
-  Codex does when the Linux sandbox cannot start is undocumented beyond "a
-  startup warning" [S10]; the self-test fails loudly on it.
-- **`codex exec` and profiles.** The docs say exec defaults to a read-only
-  sandbox [S24]. Whether a profile's `default_permissions` overrides that without
-  `--sandbox` (which would drop the deny entries) is the first thing to probe
-  (V13). If it does not, headless specialists cannot write and section 5 needs
-  the fallback named there.
+  Codex does when the Linux sandbox cannot start is documented only as "a
+  startup warning" [S10]; V6, and the self-test fails loudly on it.
+- **`codex exec` and profiles (V13).** The docs say exec defaults to a read-only
+  sandbox [S24]. V13 must show three things under `codex exec --profile
+  engineer`: a workspace write succeeds, a denied read fails, an outbound
+  connection fails. **If it does not, nothing is adopted automatically**: the
+  options (`-c default_permissions=...`, or legacy `workspace-write` without
+  deny entries) change the posture and return to design and review.
+- **The launcher is not a boundary** (6.3).
 
-### 3.6 Options weighed for the sandbox (unchanged)
+### 3.10 Options weighed for the sandbox (unchanged)
 
 | Option | For | Against |
 |---|---|---|
-| **A. Permission profiles with `deny` (recommended)** | The only mechanical "no secret reads"; three variants share one deny list | Beta; one stray `sandbox_mode` disables it |
-| B. Legacy `sandbox_mode` | Stable | Reads unrestricted; the lead's briefs directory needs `writable_roots` |
+| **A. Permission profiles with `deny` (chosen)** | The only mechanical "no secret reads"; three variants share one deny list | Beta; one stray `sandbox_mode` disables it |
+| B. Legacy `sandbox_mode` | Stable | Reads unrestricted |
 | C. B plus `/etc/codex/requirements.toml` | User config cannot relax it | `sudo`; deferred (D8) |
 
-Rejected: a `PreToolUse` guard hook. It is the mechanism retired from the Claude
-side on 2026-10-20 (3dcda2f), and Codex skips a changed hook until re-trusted.
+Rejected: a `PreToolUse` guard hook, the mechanism retired from the Claude side
+on 2026-10-20 (3dcda2f); Codex also skips a changed hook until re-trusted.
 
 ## 4. Single source of truth (decided: shared partials)
 
-- `.chezmoitemplates/agent-rules/{restrictions,hard-rules,conventions,formatting}.md`
-  hold the section bodies, called as
-  `{{ template "agent-rules/hard-rules.md" (dict "harness" "claude") }}`. Two
-  sentences branch on the harness: the one in **Hard rules** naming the enforcer,
-  and the one in **Conventions** saying where the marker lookup lives.
-- `dot_claude/CLAUDE.md.tmpl` = today's intro + today's **Git** section + the
+- **Rules.** `.chezmoitemplates/agent-rules/{restrictions,hard-rules,conventions,formatting}.md`
+  hold the section bodies, called with `(dict "harness" "claude")` or `"codex"`.
+  `dot_claude/CLAUDE.md.tmpl` = today's intro + today's **Git** section + the
   partials. `private_dot_codex/AGENTS.md.tmpl` = a Codex intro + a Codex **Git**
-  section + the same partials.
-- `.chezmoitemplates/agent-roles/<role>.md` feeds
-  `dot_claude/agents/<role>.md.tmpl` and the `developer_instructions` of
-  `~/.codex/<role>.config.toml`.
+  section + the same partials. **Step 1.1, in progress.**
+- **Roles.** Only the four roles both tools have are templated:
+
+  | Partial | Claude file | Codex |
+  |---|---|---|
+  | `agent-roles/craft-engineer.md` | `agents/craft-engineer.md` | `engineer.config.toml` |
+  | `agent-roles/security-reviewer.md` | `agents/security-reviewer.md` | `reviewer.config.toml` |
+  | `agent-roles/solo.md` | `agents/solo.md` | `solo.config.toml` |
+  | `agent-roles/orchestrator/*.md` | `agents/orchestrator.md` | base `config.toml` |
+
+  `spike-engineer`, `system-designer` and `incident-responder` stay plain Claude
+  files. The partials take `(dict "harness" ... "role" ...)`, so the hand-off
+  block names `agent/engineer/<task>` under Codex and `agent/craft-engineer/<task>`
+  under Claude.
+- **The engineer's reference files.** The Claude team is being merged to one
+  generalist `craft-engineer` that loads `~/.claude/reference/infrastructure.md`
+  or `hardware.md` when the brief names the domain (seen in that work's
+  workspace on 2026-12-05; not on `main` yet). Codex uses the same two source
+  files: `private_dot_codex/reference/<name>.md.tmpl` is one line,
+  `{{ include "dot_claude/reference/<name>.md" }}`, and the role partial names
+  `~/.codex/reference/` when the harness is Codex.
 - **The orchestrator is split by heading.** Shared: *The team*, *Routing*, *The
-  security gate* (triggers, verdicts, the marker rules), *Reporting back*. Per
-  tool: *Working with the team* (Claude: `EnterWorktree`, `git merge`, `git push`,
-  `gh pr create`; Codex: the `crew` verbs of 5.3) and *Small changes* (Claude
-  only).
+  security gate*, *Reporting back*. Per tool: *Working with the team* (Claude:
+  `git merge`, `git push`, `gh pr create`; Codex: the `crew` verbs) and *Small
+  changes* (Claude only). The team and routing sections branch on the harness,
+  since Codex has two launched roles and Claude has five.
 - **Done means byte-identical:** every rendered Claude file equals the file at
-  the commit before the change.
+  the commit before the change. The role steps wait for the Claude team merge to
+  land, so the baseline is the merged text.
 
-Options rejected: slicing `CLAUDE.md` by heading from the Codex template
-(string-slicing prose); one file for both tools (it names tools Codex lacks); a
-generator script (a second templating system); two copies and a drift test.
+Options rejected: slicing `CLAUDE.md` by heading from the Codex template; one
+file for both tools; a generator script; two copies and a drift test.
 
-**The deny list is not shared.** Claude's is globs over a command string; Codex's
-is argv prefixes over a default that already blocks the network. Instead one
-table of sample commands with the required outcome drives the Codex checks
-(appendix B), and a test asserts every `Read(...)` deny in
-`dot_claude/settings.json` has a `deny` in the Codex profiles.
-
-**Repo `AGENTS.md`** is appended after the global file, so repo guidance wins. The
-global file renders to about 8 KiB; role text travels in `developer_instructions`
-and does not count against the 32 KiB cap.
+**The command deny list is not shared.** Claude's is globs over a command
+string; Codex's is argv prefixes over a default that already blocks the network.
+One table of sample commands with the required outcome drives the Codex checks
+(appendix B). Secret paths are shared (3.5).
 
 ## 5. The team under Codex
 
-### 5.1 The mechanism, and the options
+### 5.1 Four roles, and what covers the rest
+
+| Role | Codex | Launch | Sandbox | Works in |
+|---|---|---|---|---|
+| **lead** (orchestrator) | plain `codex` | Cramer | `envious-lead` | his checkout, read-only |
+| **engineer** | profile `engineer` | `crew codex start engineer <task>` | `envious-write` | `<repo>.engineer.<task>` on `agent/engineer/<task>` |
+| **reviewer** (security-reviewer) | profile `reviewer` | `crew review <branch>` | `envious-read` | the workspace under review, read-only |
+| **solo** | `codex -p solo` | Cramer | `envious-write` | the directory he starts it in |
+
+The role ids are `engineer` and `reviewer`, so a branch name shows which tool
+made it (`agent/engineer/...` is Codex, `agent/craft-engineer/...` is Claude).
+The lead's id stays `orchestrator`, because both tools share the
+`<repo>.orchestrator` integration workspace.
+
+| Claude role not in Codex | Covered by |
+|---|---|
+| infra-engineer, hardware-engineer | The **engineer**, with `Domain: infrastructure` or `Domain: hardware` in the brief and the reference file (section 4). Headless, it has no network: it can write and statically check Terraform, units, udev rules and scripts, and cannot `terraform init`, plan against real state, reach a cluster or a device. For that, **use the Claude team**, or Cramer runs `crew codex engineer <task>` interactively and approves each networked command |
+| spike-engineer | **solo** in his checkout, driven by Cramer. The lead does not launch throwaway work |
+| system-designer | **Use the Claude team** for a design that needs options and ADRs. A short design note is an engineer task |
+| incident-responder | **Use the Claude team.** A read-only Codex role with no network asks before every remote read, which is right for prod and too slow for an incident |
+
+**Adding a role later** takes: a role partial (or an existing Claude one); a
+`private_dot_codex/<role>.config.toml.tmpl` naming one of the two permission
+profiles; one row in `crew`'s role table (id, permission profile, own workspace
+or not); a line in the orchestrator's routing partial; rows in the tests. No new
+rule and no new permission profile. The exception is a role that writes **in his
+checkout** (a Codex spike-engineer): that is a third launch mode and needs its
+own review.
+
+### 5.2 The mechanism, and the options
 
 | Option | What it is | Verdict |
 |---|---|---|
-| **M1. Processes through `crew` (chosen)** | The lead runs `crew` verbs. Each specialist is a headless `codex exec` in its own workspace under its own profile | Keeps workspace isolation, the read-only reviewer and the gate mechanically. Costs live approvals inside specialists |
-| M2. Native subagents | `~/.codex/agents/<role>.toml`, spawned by the lead | They write in the lead's directory under the lead's sandbox. With a read-only lead they cannot write at all; with a writable lead they write in his checkout. Not usable for specialists |
-| M3. Mix | M1 for every role on the team; native subagents for read-only exploration inside the lead (the built-in `explorer`) | **This is what the design does.** No custom agent files are defined |
-| M4. `crew` as an MCP server | The same verbs as MCP tools with per-tool approval modes | Structured arguments and no shell parsing, but a hand-written protocol server to maintain. Hold in reserve if rule matching proves flaky |
+| **M1. Processes through `crew` (chosen)** | Each launched role is a headless `codex exec` in its own directory under its own profile | Keeps workspace isolation, the read-only reviewer and the gate mechanically. Costs live approvals inside the role |
+| M2. Native subagents | `~/.codex/agents/<role>.toml` | They share the lead's directory and sandbox: with a read-only lead they cannot write; with a writable lead they write in his checkout |
+| M3. Mix | M1 for the roles; native subagents only for read-only exploration inside the lead | **What the design does** |
+| M4. `crew` as an MCP server | The same verbs as MCP tools | Structured arguments, but a protocol server to maintain. In reserve if rule matching proves flaky (V14) |
 
-### 5.2 A task, end to end
+### 5.3 A task, end to end
 
-1. Cramer runs `codex` in his checkout. The base config makes it the
-   orchestrator: `envious-lead` sandbox, the orchestrator instructions,
-   `CREW_ROLE=orchestrator`.
-2. The lead picks the role by lane, writes a brief to
-   `~/.local/state/crew/briefs/<repo>/<task>.md` (the one place it can write), and
-   runs `crew codex start craft-engineer <task> --brief <file>`.
-3. `crew` creates `<repo>.craft-engineer.<task>` on `agent/craft-engineer/<task>`
-   from the checkout's HEAD, exactly as `hook-create` does, and starts a detached
-   supervisor. The supervisor runs
-   `codex exec --profile craft-engineer --cd <workspace> -o <report> "<brief>"`,
-   and when it exits commits leftovers as `[craft-engineer] <task>` and writes
-   the run's status and the branch block.
-4. The lead starts other specialists the same way, then `crew codex wait`. It
-   reads each report and `crew diff <role>` and summarises.
-5. If a branch touches a gate trigger: `crew review <branch>`. A
-   `security-reviewer` process under `envious-read` reviews
-   `git diff <his-branch>...<sha>` and returns a schema-checked verdict that
-   `crew` records against that SHA.
-6. `crew integrate <task> <branch>...` merges `--no-ff` in `<repo>.orchestrator`;
-   `crew push <name>`; then `crew pr <name>`, which stops at Cramer's prompt.
-7. The lead reports once: what changed, gate result, branch blocks, the PR link.
+1. Cramer runs `codex` in his checkout. The launcher records the session; the
+   base config makes it the lead.
+2. The lead writes a brief to `~/.local/state/crew/briefs/<repo>/<task>.md` (the
+   one place it can write), naming the domain if there is one, and runs
+   `crew codex start engineer <task> --brief <file>`.
+3. `crew` creates `<repo>.engineer.<task>` on `agent/engineer/<task>` from the
+   checkout's HEAD and starts a detached supervisor. The supervisor runs
+   `codex exec --profile engineer --cd <workspace> -o <report>` through the
+   launcher with the brief on stdin. The engineer checkpoints with
+   `crew commit "<message>"`. When it exits the supervisor commits leftovers as
+   `[engineer] <task>` and writes the status and the branch block.
+4. The lead runs `crew codex wait`, reads the report and `crew diff engineer`.
+5. `crew review agent/engineer/<task>`: a reviewer process under `envious-read`,
+   in that workspace, with a prompt `crew` wrote, returns a schema-checked
+   verdict that `crew` records against the tip and merge-base SHAs.
+6. `crew integrate <task> <branch>...` merges `--no-ff` in `<repo>.orchestrator`.
+   `crew push <name>` and `crew pr <name>` each stop at Cramer's prompt.
+7. The lead reports once: what changed, the verdict, the branch block, the PR.
 
-### 5.3 The `crew` verbs
+### 5.4 The `crew` verbs
 
-`crew` stays at `~/.claude/bin/crew`. Rules name that absolute path.
+`crew` stays at `~/.claude/bin/crew`. Rules name that absolute path. Every verb
+with a rule follows 3.4.
 
 | Verb | Rule | Who | Contract |
 |---|---|---|---|
-| `crew codex start <role> <task> --brief <file>` | allow | lead | Worktree roles: new workspace and branch, base recorded. `spike-engineer`: his checkout. `security-reviewer`, `incident-responder`: his checkout, read-only. Refuses an unknown role, a brief outside the briefs directory, and more than `CREW_MAX_RUNS` (default 4) running. Prints run id `<role>.<task>`, path, branch. Passes no caller-supplied flag to Codex |
+| `crew codex start <role> <task> --brief <file>` | allow | lead | `engineer` only (the reviewer is started by `crew review`). New workspace and branch, base recorded. Refuses a workspace containing `.codex/`, and more than `CREW_MAX_RUNS` (default 4) running. Prints run id `<role>.<task>`, path, branch |
 | `crew codex resume <run> --brief <file>` | allow | lead | `codex exec resume` in the same workspace: the follow-up path, since a run cannot be steered |
-| `crew codex wait [<run>...] [--timeout s]`, `crew codex status` | none | anyone | Read run state. Run inside the sandbox |
-| `crew review <branch>` | allow | lead | Reviewer process on `<his-branch>...<tip sha>`; records `{sha, verdict, findings, required_changes}`. Verdicts: `APPROVE`, `APPROVE WITH CHANGES`, `BLOCK` |
-| `crew regulated [<rev>]` | none | anyone | The marker lookup from `orchestrator.md`: marker outside fences, last touched by a commit authored and committed by Cramer on the first-parent line. Exit status and the commit |
-| `crew integrate <task> <branch>... [--no-gate <branch>=<reason>]` | allow | lead | Orchestrator steps 1-2. Refuses unless `<repo>.orchestrator` is clean and at his branch tip. For each branch: requires an `APPROVE` recorded for its tip, or a waiver with a reason. **No waiver is accepted** for a branch that adds, moves or removes the marker, or whose latest verdict is not `APPROVE`. Merges `--no-ff`, aborts on conflict, checks `HEAD^2` equals the recorded SHA |
-| `crew push <name> --deploy-check <text>` | allow (ships as prompt) | lead | Section 3.3 |
+| `crew commit "<message>"` | allow | engineer | One argument: the message, at most 2000 characters, control characters removed, passed on stdin. Stages everything in the run's workspace (the path from the run record) except paths on the secret list, `.codex/`, and paths with a `filter` attribute, which refuse. Hooks off. Refuses any role but a recorded engineer run |
+| `crew commit-here "<message>"` | **prompt** | solo | The same commit in solo's launch directory, where the tree may hold Cramer's own changes, so he sees and approves each one |
+| `crew fetch` | allow | lead | No arguments. Fetches `+refs/heads/*:refs/remotes/origin/*` from the pinned URL, no tags, no submodules, hooks off |
+| `crew review <branch>` | allow | lead | 3.4 points 7 and 9. The branch must have a workspace. Refuses while a run is active in it, or if its HEAD is not the branch tip or the tree is dirty. Verdicts: `APPROVE`, `APPROVE WITH CHANGES`, `BLOCK` |
+| `crew integrate <task> <branch>...` | allow | lead | Refuses unless `<repo>.orchestrator` is clean and at his branch tip. **In a regulated repo every branch needs an `APPROVE` for its tip; there is no waiver** (N4). In a repo `crew regulated` finds marked, `--no-gate <branch>=<reason>` is accepted and recorded, except for a branch that changes the marker or a path in 3.6. Merges `--no-ff`, hooks off, aborts on conflict, checks `HEAD^2` equals the reviewed SHA |
+| `crew push <name> --deploy-check <text>` | **prompt** | lead | 3.3 |
 | `crew pr <name> [--base <b>]` | **prompt** | lead | `gh pr create` for a branch `crew` pushed |
-| `crew codex <role> [task...]` | none | Cramer, at a terminal | The interactive specialist from revision 1: same workspace, a TUI session he can approve things in. Refuses without a terminal or when `CREW_ROLE` is set |
-| `crew list / path / diff` | none | anyone | Unchanged |
+| `crew codex wait`, `status`; `crew regulated`; `crew list / path / diff` | none | anyone | Read-only; run inside the sandbox |
+| `crew codex <role> [task]` | none | Cramer, at a terminal | The interactive form: the same workspace, a TUI session he can approve things in. Refuses without a terminal or under a recorded session |
+| `crew codex prune` | none | Cramer, the supervisor | 3.5 |
 | `crew clean` | forbidden | Cramer | Unchanged; refuses without a terminal |
 
-Workspace creation is taken out of `create_workspace` into one function both the
-hook and `crew codex` call: naming, `free_task`, the lock and base tracking are
-not duplicated. The Claude orchestrator could later use `integrate` and `push`
-too; that is not proposed here.
+**Built on 55de4e8** (the `crew` fix on the orchestrator's integration branch,
+landing soon):
 
-### 5.4 State, and who can write it
+- `mark_active` / `last_active`: `crew codex start` and the supervisor call
+  `mark_active` at launch and at stop, so `crew path` and `crew diff` order
+  Codex and Claude workspaces by the same clock.
+- The rule that `hook-stop` acts only in a workspace it can vouch for is the
+  same rule as 3.4 point 2, taken further: the supervisor never looks at a
+  working directory at all, only at the path in its run record.
+- `crew codex start` labels its branch with `branch.<b>.agent-launch` set to the
+  run id, so a Claude agent that stops inside a Codex workspace is not vouched
+  for and `hook-stop` leaves it alone.
+- `adopt_branch` is gone; nothing here used it.
+
+Workspace creation is taken out of `create_workspace` into one function both the
+hook and `crew codex` call. The Codex path calls it through `priv_git()`; the
+Claude hook path is unchanged.
+
+### 5.5 State, and who can write it
 
 | Path | Holds | Writable by |
 |---|---|---|
 | `~/.local/state/crew/briefs/<repo>/` | Briefs the lead writes | the lead's sandbox only |
-| `<main>/.git/crew/runs/<run>/` | A copy of the brief, the report, status, the event log | `crew` only: `.git` is read-only in every sandbox |
+| `~/.local/state/codex-launch/` | Session records, probe passes (6.3) | the launcher and the self-test; no sandbox |
+| `<main>/.git/crew/runs/<run>/` | Brief copy, report, status, pid record | `crew` only: `.git` is read-only in every sandbox |
 | `<main>/.git/crew/gate/<sha>.json` | Verdicts | `crew` only |
-| `<main>/.git/crew/pushes.json` | What `crew` pushed, for which task | `crew` only |
+| `<main>/.git/crew/pushes.json` | What `crew` pushed, where, for which task | `crew` only |
 
-Gate records live under `.git` so that no agent can forge one: only an
-unsandboxed `crew` verb can write there. `crew.lock` is already in that directory.
+"`crew` only" holds against every Codex role. It does not hold against a
+Claude-side agent (3.8).
 
-`CREW_ROLE` is set by each profile through `shell_environment_policy.set`:
-`orchestrator` in the base config, the role name in each role profile, `solo` in
-solo's. Lead-only verbs refuse any other value.
+### 5.6 Each invariant: enforced or written
 
-### 5.5 Each invariant: enforced or written
-
-| Invariant (from `orchestrator.md` and `CLAUDE.md`) | Under Codex | Enforced by |
+| Invariant | Under Codex | Enforced by |
 |---|---|---|
-| The orchestrator routes and does not do specialists' work | The lead cannot write files | **Sandbox** (written if D4 goes the other way) |
-| Each specialist: own workspace, own `agent/<role>/<task>` branch, cut from his current branch, new per invocation | `crew codex start` | **crew** |
-| Specialists never touch his checkout | Workspace is the only writable root | **Sandbox** (written on the Claude side) |
-| `spike-engineer` works in his checkout but never switches, resets, stashes, merges | Checkout writable, `.git` not | **Sandbox**, except add/commit (rule) |
-| `security-reviewer` and `incident-responder` are read-only | `envious-read` | **Sandbox** (a tool list on the Claude side) |
-| The reviewer is not the author | A separate process with its own context | **crew** |
-| Gate before integration when a trigger is touched | `crew integrate` wants a verdict or a stated waiver | **Written** for "does a trigger apply"; the waiver is recorded and reported |
-| A marker change always goes through the gate | `crew integrate` computes both trigger checks | **crew** |
+| The lead routes and does not do the engineer's work | The lead cannot write files or commit | **Sandbox + crew** (written if D4 goes the other way) |
+| The engineer: own workspace, own branch, cut from his current branch, new per launch | `crew codex start` | **crew** |
+| The engineer never touches his checkout | Workspace is the only writable root; `crew commit` acts only in the recorded workspace | **Sandbox + crew** |
+| The reviewer is read-only | `envious-read`; no verb accepts the reviewer role | **Sandbox + crew** |
+| The reviewer is not the author and is not briefed by the lead | A separate process; prompt written by `crew` | **crew** |
+| Gate before integration | Regulated: every branch. Marked not regulated: verdict or recorded waiver, no waiver on the mechanical triggers | **crew**; in a marked repo "does a trigger apply" is partly **written** |
+| A marker change always goes through the gate | `crew integrate` computes it | **crew** |
 | No integration on `BLOCK` or `APPROVE WITH CHANGES` | Refused | **crew** |
-| What is merged is what was reviewed | Verdict keyed by SHA; `HEAD^2` check | **crew** (a written step on the Claude side) |
+| What is merged is what was reviewed | Verdict keyed by tip and merge-base SHA, tied to a reviewer run; `HEAD^2` check | **crew** |
 | Integration branch holds merge commits only, `--no-ff` | `crew integrate`; `crew push` re-checks | **crew** |
-| Only the lead integrates and pushes | `CREW_ROLE`, and no other path has the network | **crew + sandbox**, resting on V15 |
-| Push only to `origin`, only `cramer/<name>`, never the base, never force | Refspec built by `crew` | **crew**; raw pushes: rule, then sandbox, then prompt |
-| Push-target and first-parent checks | `crew push` | **crew** |
+| Only the lead integrates and pushes | Role from the process tree and `CREW_ROLE`; no other path has the network | **crew + sandbox** |
+| Push only to `origin`, only `cramer/<name>`, never the base, never force | Refspec and URL built by `crew`, behind a prompt | **crew + prompt** |
 | Deploy exception | CI-definition changes hold the push | **crew** for that half; **written** for judging the triggers |
 | A PR needs his yes each time | `prompt` rule on `crew pr` | **Prompt** |
 | Never merge a PR | No verb; rule; no network | **Sandbox + prompt** |
 | Agent branches stay local | Only the integration branch is ever pushed | **crew** |
 | Never merge main into an agent branch | A merge writes `.git`, so it prompts | **Prompt**; the rule itself is written |
 | Never delete a workspace or `agent/` branch | Sandbox, rule, `crew clean` at a terminal only | **Sandbox** |
-| Hand-off ends with the branch block | Written by the supervisor | **crew** |
-| Leftovers are committed when an agent stops | Supervisor | **crew** |
-| Incidents first; design before code; pick the right coder; one consolidated summary; verify or attribute a specialist's claims | Orchestrator text | **Written** |
-| No secrets, no PHI in what is written | Text | **Written** |
+| Hand-off ends with the branch block; leftovers are committed | Supervisor | **crew** |
+| Routing, one consolidated summary, verify or attribute claims | Orchestrator text | **Written** |
+| No secrets, no PHI in what is written | `gitleaks` at push for secret shapes; otherwise text | **crew** in part; **written** |
 
-### 5.6 What he loses relative to the Claude team
+### 5.7 What he loses relative to the Claude team
 
-1. **Nothing can be approved inside a specialist.** A headless run that needs an
-   approval fails that action [S12]. With the network off that means no
-   dependency install, no `terraform plan` against real state, no `kubectl`, no
-   `ssh`, no `docker pull`. This hits `infra-engineer` and `hardware-engineer`
-   hardest. Substitutes: the specialist reports the exact command it could not
-   run and the lead asks Cramer to approve it from the lead session; or Cramer
-   runs that role interactively (`crew codex <role> <task>`); later, a registry
-   allow-list in `envious-write` covers package installs (phase 4).
-2. **`incident-responder` asks before every remote read.** Correct under "prod
-   needs my confirmation", slow in a live incident. Use the Claude team, or the
-   interactive form, for incidents.
-3. **The lead's small changes.** Every change, however small, is a
-   `craft-engineer` launch.
-4. **No live view and no steering.** No agent rows; `crew codex status` and the
-   run's log instead. A follow-up is `crew codex resume`, after the run ends.
-5. **Advance PR approval** ("push and open the PR when the gate passes") becomes a
-   keypress at the prompt: the prompt cannot be pre-answered (N3).
-6. **Agent memory** (`memory: user`): none.
-7. **`solo` does not push** (section 2).
-8. **Cost.** Each specialist is a full Codex session.
+1. **Nothing can be approved inside a launched role**, so no network there: no
+   dependency install, no `terraform plan`, no `kubectl`, no `ssh`. With one
+   generalist this is the main limit on infrastructure and hardware work (5.1).
+2. **Five roles' specialised instructions.** Spike, design and incident work go
+   to the Claude team or to solo.
+3. **The lead's small changes.** Every change is an engineer launch.
+4. **No live view and no steering.** `crew codex status`; a follow-up is
+   `crew codex resume`, after the run ends.
+5. **Advance PR approval** becomes a keypress; so does every push until he flips
+   N2.
+6. **Hooks.** Commits and pushes through `crew` run no repo hooks (3.4).
+7. **Web search** (N7), **agent memory**, and **`solo` pushing**.
+8. **LFS repositories** for files agents touch (3.4).
 
-**Truly impossible today:** a specialist that is both isolated and able to ask
-Cramer something mid-run. Isolation needs a separate process; a separate headless
-process has no one to ask. The closest substitute is the interactive form above,
-which Cramer drives himself.
+**Truly impossible today:** a role that is both isolated and able to ask Cramer
+something mid-run. The closest substitute is `crew codex engineer <task>`
+interactively, which he drives himself.
 
-### 5.7 If D4 goes the other way
+### 5.8 If D4 goes the other way
 
 If plain `codex` gets `envious-write` in his checkout instead of `envious-lead`:
-the lead can edit files there, so "the orchestrator does not do specialists'
-work" and "none is made in my checkout" become written rules for the lead, as on
-the Claude side. Nothing else changes: specialists, reviewer, gate, `crew`
-verbs and the push path are the same, because none of them relied on the lead's
-sandbox. Zed's `codex-acp` agent uses the base config either way; with the
-read-only lead it asks before every edit.
+the lead can edit files there, so "the lead does not do the engineer's work" and
+"none is made in my checkout" become written rules. It still cannot commit:
+`crew commit` refuses the lead. Nothing else changes.
 
 ## 6. Layout and packaging
 
 ### 6.1 Files
 
-| Source | Deployed | Phase |
+| Source | Deployed | Step |
 |---|---|---|
-| `.chezmoitemplates/agent-rules/*.md` | (partials) | 1 |
-| `dot_claude/CLAUDE.md.tmpl` (renamed) | `~/.claude/CLAUDE.md`, unchanged | 1 |
-| `private_dot_codex/AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | 1 |
-| `.chezmoitemplates/codex/config.toml` | (partial: managed keys, commented TOML) | 1 |
-| `private_dot_codex/modify_private_config.toml` | `~/.codex/config.toml` | 1 |
-| `private_dot_codex/solo.config.toml.tmpl` | `~/.codex/solo.config.toml` | 1 |
-| `private_dot_codex/rules/envious.rules.tmpl` | `~/.codex/rules/envious.rules` | 1 |
-| `.chezmoidata/agent-secrets.yaml` | (data: secret paths for the permission profiles) | 1 |
-| `.chezmoiscripts/run_after_install-codex.sh.tmpl` | Linux: `~/.local/share/codex/<version>/`, `~/.local/bin/codex` | 1 |
-| `.chezmoiscripts/run_after_codex-selftest.sh.tmpl` | (runs when config or Codex version changed) | 1 |
-| `tests/codex-config-test.py`, `tests/agent-rules-test.py`, `tests/agent-command-intents.tsv` | (repo only) | 1 |
-| `.chezmoitemplates/agent-roles/*.md`, `dot_claude/agents/*.md.tmpl` | `~/.claude/agents/*.md`, unchanged | 2 |
-| `private_dot_codex/<role>.config.toml.tmpl` (7 roles) | `~/.codex/<role>.config.toml` | 2 |
-| `dot_claude/bin/executable_crew` (+ verbs of 5.3) | `~/.claude/bin/crew` | 2, 3 |
-| `tests/crew-codex-test.py`, `tests/crew-push-test.py` | (repo only) | 2, 3 |
+| `.chezmoitemplates/agent-rules/*.md`, `dot_claude/CLAUDE.md.tmpl` | `~/.claude/CLAUDE.md`, unchanged | 1.1, in progress |
+| `.chezmoidata/agent-secrets.yaml`; `tests/agent-secrets-test.py` | (data) | 1.3 |
+| `.chezmoidata/packages.yaml`: `packages.codex`, `packages.cosign`, `bubblewrap` | (data) | 1.2 |
+| `.chezmoiscripts/run_after_install-codex.sh.tmpl` | Linux: `~/.local/share/codex/<version>/` | 1.2 |
+| `dot_local/bin/readonly_executable_codex.tmpl` | `~/.local/bin/codex`, the launcher | 1.2 |
+| `private_dot_codex/AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | 1.4 |
+| `.chezmoitemplates/codex/config.toml`, `private_dot_codex/modify_private_config.toml` | `~/.codex/config.toml` | 1.4 |
+| `private_dot_codex/solo.config.toml.tmpl` | `~/.codex/solo.config.toml` | 1.4 |
+| `private_dot_codex/rules/envious.rules.tmpl` | `~/.codex/rules/envious.rules` | 1.4 |
+| `.chezmoiscripts/run_after_codex-selftest.sh.tmpl` | (runs when config or the binary changed) | 1.5 |
+| `tests/codex-config-test.py`, `tests/agent-rules-test.py`, `tests/agent-command-intents.tsv`, `tests/codex-install-test.py` | (repo only) | 1 |
+| `dot_claude/bin/readonly_executable_crew` (renamed) | `~/.claude/bin/crew` | 2.1 |
+| `private_dot_config/crew/readonly_config.toml.tmpl`, `readonly_gitconfig.tmpl` | `~/.config/crew/` | 2.1 |
+| `tests/crew-priv-test.py`, `tests/crew-codex-test.py`, `tests/crew-push-test.py` | (repo only) | 2, 3 |
+| `.chezmoitemplates/agent-roles/*`, `dot_claude/agents/{craft-engineer,security-reviewer,solo,orchestrator}.md.tmpl` | `~/.claude/agents/*.md`, unchanged | 2.2, 3.1 |
+| `private_dot_codex/{engineer,reviewer}.config.toml.tmpl`, `private_dot_codex/reference/*.md.tmpl` | `~/.codex/` | 2.3 |
 | `dot_agents/skills/crew/SKILL.md` | `~/.agents/skills/crew/SKILL.md` | 4 |
 
-- **`private_dot_codex`**: `~/.codex` holds `auth.json`; the directory is 0700.
-  `auth.json`, `history.jsonl`, `sessions/` and `rules/default.rules` are never
-  in the source.
-- **`config.toml` is written by Codex too** (trust entries, `/statusline`
-  choices). The target is a chezmoi modify template [S23]: render the managed
-  partial, parse it, copy `[projects]` from the existing file, write the result.
-  Managed keys always win. Checked on chezmoi 2.74.1 (`fromToml`, `toToml`,
-  nested tables, empty input). Fallback: a plain managed file and chezmoi's
-  overwrite prompt.
-- **The rules file is a template** only so the `crew` rules can name
-  `{{ .chezmoi.homeDir }}/.claude/bin/crew`.
+- **`config.toml` is written by Codex too** (trust entries). The target is a
+  chezmoi modify template [S23]: render the managed partial, copy `[projects]`
+  from the existing file, write the result. Managed keys always win. Checked on
+  chezmoi 2.74.1.
 - **Rollback:** revert the merge and add `.codex/AGENTS.md`, `.codex/config.toml`,
-  `.codex/*.config.toml`, `.codex/rules/envious.rules`, `.agents/skills/crew` to
-  `.chezmoiremove`. `crew`'s new verbs are inert without the rules. On Linux,
-  `rm ~/.local/bin/codex` and `~/.local/share/codex`.
+  `.codex/*.config.toml`, `.codex/rules/envious.rules`, `.codex/reference`,
+  `.config/crew`, `.local/bin/codex` to `.chezmoiremove`. `crew`'s new verbs are
+  inert without the rules. On Linux, remove `~/.local/share/codex`.
 
-### 6.2 Installing the latest release (D7)
+### 6.2 Installing Codex on Linux (D7, R3)
 
-**What I could confirm about integrity**
+**What a SHA-256 proves.** The digest in GitHub's release metadata and the
+archive come from the same origin, so a match proves the download was not
+corrupted and nothing about who built it. Authenticity needs the signature.
 
-- Every release asset has a SHA-256 in GitHub's release metadata [S27].
-- OpenAI's installer resolves "latest", downloads `codex-package_SHA256SUMS`,
-  checks that file against the metadata digest and the archive against the file,
-  and stops on a mismatch or a missing digest. It checks no signature [S25].
-- Linux binaries come with a Sigstore bundle, `codex-<triple>.sigstore`, signed
-  keyless by `cosign` in the release workflow [S26][S27]. **I found no documented
-  way to verify it:** no published certificate identity or issuer. The identity
-  is derivable from a real bundle but has to be confirmed first (V16).
+**What I could confirm about signing.** The Linux package archive
+`codex-package-<triple>.tar.gz` and the Linux binaries are signed in
+`.github/workflows/rust-release.yml`, which runs on tags `rust-v*.*.*`, through
+a composite action that calls
+`cosign sign-blob --new-bundle-format=false --bundle <asset>.sigstore`
+[S26][S28]. For a keyless GitHub Actions signature that implies:
 
-So "latest" can be checked for **integrity** (the bytes are what GitHub recorded)
-today, and for **authenticity** (built by OpenAI's CI) only once V16 is answered
-and `cosign` is installed (N5). The digest and the binary come from the same
-origin, so the SHA-256 alone does not protect against a compromised release.
+```
+issuer    https://token.actions.githubusercontent.com
+identity  https://github.com/openai/codex/.github/workflows/rust-release.yml@refs/tags/rust-v<version>
+```
 
-**Design: `run_after_install-codex.sh.tmpl`, Linux only, every `chezmoi apply`**
+**That identity is derived, not observed.** OpenAI publishes no verification
+instructions, and I have not read a real bundle. V16 is: download one release,
+print the bundle's certificate, confirm both strings, and confirm that
+`cosign verify-blob` accepts the old bundle format. Until V16 is done the
+identity fields in `packages.yaml` stay empty and "latest" stays off. If Cramer
+verifies the held version with `cosign`, that verification and V16 are the same
+act.
 
-1. Ask the GitHub releases API for the latest release. Offline or rate-limited:
-   keep the current version, print one line, exit 0.
-2. Already installed: stop.
-3. Download `codex-<triple>.tar.gz`; require its SHA-256 to equal the API digest.
-   No digest, no install.
-4. If `cosign` is on `PATH`, verify the binary against its `.sigstore` bundle
-   with the identity pinned to `openai/codex`'s release workflow; a failure
-   refuses the release. Without `cosign`, print "signature not checked".
-5. Unpack to `~/.local/share/codex/<version>/`. Run the **offline safety probes**
-   with that binary against the deployed config: the rule table through
-   `codex execpolicy check`, and the sandbox probes (step 1.4).
-6. Probes pass: point `~/.local/bin/codex` at the new version, keep the previous
-   two. Probes fail: leave the current version in place and fail loudly, naming
-   the probe.
+**Two modes, set in `packages.codex.mode`**
 
-It does not use OpenAI's installer, which can append a `PATH` block to a shell
-profile and records an auto-update marker [S25]: both are host changes outside
-chezmoi. `check_for_update_on_startup = false`; `make codex-update` runs the
-script on demand.
+| | `hold` (ships in phase 1) | `latest` (after V16; his D7 answer) |
+|---|---|---|
+| Version | `packages.codex.version`, one Cramer verified by hand | Newest release that is not a draft or prerelease, whose tag is exactly `rust-v<x.y.z>`, published at least `min_age_days` (7) ago, and whose assets have not been replaced since |
+| Integrity | SHA-256 per architecture in `packages.yaml`, as the Nerd Font is pinned | SHA-256 from the release metadata |
+| Authenticity | His hand verification, once | `cosign verify-blob` on the archive against its `.sigstore` bundle, issuer pinned, identity pinned to the tag being installed. **Mandatory. Any failure, a missing bundle or a missing `cosign` refuses the release** |
 
-**macOS:** the cask stays. Homebrew checks the cask's own SHA-256. There is no
-rollback; the self-test re-runs its probes when `codex --version` changes.
+Pinning the identity to the exact tag means an older signed archive served under
+a newer release name fails.
 
-**What is lost against a pin**
+**The script (`run_after_install-codex.sh.tmpl`, Linux only):**
 
-- Reproducibility: two machines, or one machine on two days, can run different
-  versions.
-- A release can change rule or sandbox behaviour under him. The probe gate
-  catches what the probes cover and nothing else; the probes that need a login
-  (section 9) do not run in the installer.
-- Trust is placed in the origin at install time, on every release, instead of
-  once at pin time.
+1. Resolve the version by mode. Offline or rate-limited: keep the current
+   version, one line, exit 0. Already installed: stop.
+2. Download the archive (and in `latest` mode its bundle). Check the SHA-256,
+   then the signature. No digest, no install.
+3. **Unpack safely** into a fresh directory made with `mktemp -d` beside the
+   target: every entry must be a regular file or a directory with a relative
+   path and no `..`; links, devices and absolute paths refuse the archive; the
+   entry set must be the expected one (section 1); modes are reset. OpenAI's
+   installer does none of this [S25].
+4. Run the offline probes with that binary against the deployed config (6.3).
+5. Pass: rename into `~/.local/share/codex/<version>/`, repoint `current`,
+   write the probe record, keep the previous two versions. Fail: leave
+   everything as it was and fail loudly, naming the probe.
 
-Nearest safer option if this bites: keep "latest" but pin by hand for a while by
-setting `packages.codex.hold: "<version>"`, which the script honours.
+It does not use OpenAI's installer, which edits shell profiles and writes an
+auto-update marker [S25]. `check_for_update_on_startup = false`.
 
-**Prerequisites:** add `bubblewrap` to the apt list [S10]. On Ubuntu 24.04 (the
-floor from tooling-review decision 12) `bwrap` also needs an AppArmor profile
-loaded with `sudo`; the self-test detects that and prints the documented
-commands for Cramer rather than running them.
+**`cosign` itself** is the one binary whose trust is a hand-set pin:
+`packages.cosign` holds a version and a SHA-256 per architecture, checked by the
+same script (N5). Homebrew provides it on macOS.
 
-### 6.3 What is cheap to change later, and what is not
+**Which `bwrap`.** Codex uses the first `bwrap` on `PATH` and falls back to the
+bundled `codex-resources/bwrap` only when there is none [S10][S25]. The design
+uses the **system** one: `bubblewrap` joins the apt list, so its provenance is
+apt's, and the launcher refuses to start unless `bwrap` resolves to
+`/usr/bin/bwrap` (a `bwrap` planted earlier on `PATH` would *be* the sandbox).
+The bundled copy is inside the signed archive, so it is covered by the same
+signature check, and is never the one used.
 
-- **Cheap:** any rule, the secret-path list, effort levels, D4, `crew push` from
-  `prompt` to `allow`, `CREW_MAX_RUNS`.
+**AppArmor on Ubuntu 24.04.** `bwrap` needs the `bwrap-userns-restrict` profile
+loaded [S10]. The self-test detects the failure and prints the four documented
+`sudo` commands for Cramer to run. It never prints or suggests
+`kernel.apparmor_restrict_unprivileged_userns=0`, which OpenAI's page offers as a
+fallback, and it fails if that sysctl reads 0 on a release whose default is 1.
+
+**macOS.** The cask stays. Homebrew checks the cask's SHA-256. The self-test
+additionally runs `codesign --verify --strict` and compares the Team ID with
+`packages.codex.macos_team_id`, read once from a verified install (V24); I did
+not find the ID in a primary source and have not written one here.
+
+**What is lost against his answer ("latest release")**: a 7-day lag; a hold on
+one version until V16; a refusal, with the old version kept, whenever OpenAI
+changes the archive layout or the signing workflow. **What is lost against a
+pin**, once `latest` is on: two machines can run different versions, and a
+release can change rule or sandbox behaviour under him, caught only by what the
+probes cover.
+
+### 6.3 The launcher (R4)
+
+`~/.local/bin/codex` is a small Python script, ahead of Homebrew on his `PATH`
+(`fish_add_path ~/.local/bin`). It:
+
+1. Resolves the real binary by a rendered absolute path, never by `PATH`.
+2. Hashes it (cached by size, mtime and inode) and requires a probe record for
+   that hash and for the current managed config in
+   `~/.local/state/codex-launch/probes/`. None: refuse and say
+   `make codex-selftest`. This is what catches `brew upgrade` swapping the
+   binary.
+3. Linux: `bwrap` resolves to `/usr/bin/bwrap`.
+4. Refuses the flags that drop the permission profile or the sandbox
+   (`--sandbox`, `-s`, `-c sandbox_mode=...`, the bypass flags).
+5. Refuses a trusted project with `.codex/` (3.6) and a dangerous `allow` in
+   `rules/default.rules` (3.9).
+6. Records `{pid, start time, profile, directory}` for 3.4 point 6, then
+   `exec`s the binary.
+
+`crew`'s supervisor starts Codex through the launcher too.
+
+**It is not a boundary.** Running the real binary by its path skips it. An agent
+that does so starts a nested Codex inside its own sandbox, with no network. It
+guards against accidents: an upgrade, a stray flag, a pulled `.codex/`. Zed's
+`codex-acp` does not go through it.
+
+### 6.4 What is cheap to change later, and what is not
+
+- **Cheap:** any rule, the secret list, the environment allowlist, effort
+  levels, D4, the retention period, `min_age_days`, `hold` to `latest`, the
+  config-key allowlist, the push-owner list, adding a role.
 - **Expensive:** the partial layout once the Claude files render from it; the
-  profile names, which are the role names; the `<repo>.<role>.<task>` /
-  `agent/<role>/<task>` naming shared by both tools; the `crew` verb names and
-  the layout under `.git/crew/`, once the orchestrator text and records depend on
-  them.
-- **A template error fails closed:** a missing partial or a TOML error stops
-  `chezmoi apply` at that file and the previous `~/.codex/config.toml` stays.
+  role ids (they are in branch names and profile file names); the `crew` verb
+  names and the layout under `.git/crew/`; `priv_git()`'s contract, once verbs
+  depend on it.
+- **A template error fails closed:** `chezmoi apply` stops at that file and the
+  previous `~/.codex/config.toml` stays.
 
 ## 7. Build plan for craft-engineer
 
-**Before step 1:** `security-reviewer` reviews this document. It defines agent
-permissions, a push path, secret-path handling, credential storage and a software
-install route. Phases 2 and 3 change `crew` and the agent texts and go through the
-gate again as code. Nothing here needs `infra-engineer`.
+**Gates.** `security-reviewer` confirms this revision before step 1.2. Steps 1.3
+(Claude permissions), 2.1 (`crew` privileged core) and 3.5 (the push path) each
+go through the gate as code. The probe lists in section 9 gate regulated use,
+phase 2 and phase 3. Nothing here needs infrastructure resources.
 
-### Phase 1: one safe agent
+### Phase 1: one safe agent, no `allow` rule at all
 
-| Step | Work | Done when |
-|---|---|---|
-| 1.1 | Rule partials; `CLAUDE.md` to `CLAUDE.md.tmpl`; the Claude self-test's hash line follows | `tests/agent-rules-test.py`: rendered `CLAUDE.md` equals `git show <base>:dot_claude/CLAUDE.md` byte for byte (skipped with a notice without chezmoi, as `title-test.py` does) |
-| 1.2 | `bubblewrap`; `install-codex` | Tests in the style of `nerd-font-test.py` against a local fake release: digest mismatch refuses; missing digest refuses; offline keeps the current version; failing probes keep the current version; passing probes switch the link; macOS renders empty |
-| 1.3 | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules, `agent-secrets.yaml`; repo `AGENTS.md` layout entry | `tests/codex-config-test.py` (below) |
-| 1.4 | Self-test script; `make test`, `make codex-selftest`, `make codex-update` | below |
-| 1.5 | Probes V1-V12 on a logged-in machine; results appended here | Every probe answered. A "no" on V1, V3, V4 or V6 returns to design |
-
-`tests/codex-config-test.py`, on the source tree, no Codex needed: the managed
-config and every profile parse; `approval_policy` is `on-request` and the
-reviewer `user`; **no layer contains `sandbox_mode`**; no profile enables the
-network or names `danger-full-access`; `memories`, `hooks`, analytics, feedback
-are off; the modify template keeps only `[projects]` from an empty, a normal and
-a hostile input; every `Read(...)` deny in `settings.json` has a `deny` in all
-three profiles; every rule has a justification and every non-`allow` rule a
-`match`; no `allow` starts with an interpreter or build tool; the rendered
-`AGENTS.md` has the four shared sections, no Claude-only tool names, is under
-16 KiB and holds nothing shaped like a key.
-
-Self-test (`OKAY`/`FAIL`; one `SKIP` and exit 0 without Codex): version at or
-above the floor; `bwrap` present on Linux; the rule table through
-`codex execpolicy check`; sandbox probes under each permission profile in a temp
-directory with decoys (write outside fails, denied read fails, outbound
-connection fails, write inside succeeds); `~/.codex` is 0700; `allow` lines in
-`rules/default.rules` printed as a notice.
-
-### Phase 2: specialists
+Plain `codex` is read-only; `codex -p solo` writes in its directory. `crew` is
+not touched. Commits are raw git commands that Cramer approves at the prompt,
+with the hooks he would get committing himself.
 
 | Step | Work | Done when |
 |---|---|---|
-| 2.1 | Role partials; `dot_claude/agents/<role>.md.tmpl` for the seven specialists and `solo` | Golden test: eight rendered files byte-identical |
-| 2.2 | Seven role profiles (`developer_instructions` via `toJson`, effort, permission profile, `CREW_ROLE`) | Each parses; instructions equal the rendered partial; reviewer and responder use `envious-read` |
-| 2.3 | `crew codex` (interactive), `start`, `resume`, `wait`, `status`; the supervisor; `.git/crew/runs/` | `tests/crew-codex-test.py`, scratch repos and a stub `codex`: names, base, one workspace per run, leftovers committed, branch block, cap on runs, refused roles and briefs, no flag passthrough, role check; the Claude crew self-test still passes |
-| 2.4 | Probes V13-V15, V17, V18 | Headless specialist writes in its workspace with deny entries intact; an approval-needed action fails closed; the lead can write a brief |
+| 1.1 **in progress** | Rule partials; `CLAUDE.md` to `CLAUDE.md.tmpl`; the Claude self-test's hash line follows | `tests/agent-rules-test.py`: rendered `CLAUDE.md` equals the previous file byte for byte |
+| 1.2 | `bubblewrap`, `cosign` pin, `packages.codex` in `hold` mode, the install script, the launcher | `tests/codex-install-test.py` against a local fake release: digest mismatch, missing digest, bad signature, missing bundle, missing `cosign` (in `latest` mode), a release 3 days old, a prerelease, a replaced asset, an archive with `..`, an absolute path, a symlink, an unexpected entry: all refuse and keep the current version; offline keeps it; failing probes keep it; passing probes switch. Launcher: no probe record, wrong `bwrap`, a `--sandbox` flag, a trusted project with `.codex/`, a `git` allow in `default.rules`: all refuse |
+| 1.3 | `agent-secrets.yaml`; the new paths on the Claude side; `Edit(**/.git/crew/**)` deny | `tests/agent-secrets-test.py`, both directions. Gate |
+| 1.4 | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | `tests/codex-config-test.py` (below) |
+| 1.5 | Self-test script; `make test`, `make codex-selftest`, `make codex-prune` | below |
+| 1.6 | Probes on a logged-in machine, scratch repos, synthetic data: the regulated-use list and the phase-2 list (section 9); results appended here | Every probe answered. A failure returns to design; V13's fallback returns to review. V16 passing fills the identity fields, after which `mode: latest` is a one-line change |
+
+`tests/codex-config-test.py`, on the source tree, no Codex needed: every file
+parses; `approval_policy` is `on-request` and the reviewer `user`; **no layer
+contains `sandbox_mode`**; no profile enables the network; history, memories,
+hooks, analytics, feedback and web search are off; the credential store is never
+`auto`; the environment policy is an allowlist and names every always-dropped
+variable; the modify template keeps only `[projects]` from an empty, a normal and
+a hostile input; every rule has a justification and every non-`allow` rule a
+`match`; **an `allow` is accepted only when its first token is the `crew` path
+and its verb is on the list in 5.4 (R6); in phase 1 that list is empty**; the
+rendered `AGENTS.md` has the four shared sections, no Claude-only tool names, is
+under 16 KiB and holds nothing shaped like a key.
+
+Self-test (`OKAY`/`FAIL`; one `SKIP` and exit 0 without Codex): `codex` on
+`PATH` is the launcher, and the binary is the one it resolves; Linux: `bwrap` is `/usr/bin/bwrap` and can create a
+namespace, the AppArmor sysctl check; macOS: signature and Team ID; the rule
+table through `codex execpolicy check`; sandbox probes under each permission
+profile in a temp directory with decoys (write outside fails, each class of
+denied read fails, outbound connection fails, write inside succeeds); no trusted
+project has `.codex/`; `chezmoi verify` on the managed files; `~/.codex` is
+0700. All pass: write the probe record. Any fail: remove it.
+
+### Phase 2: `crew`'s privileged core, then the engineer
+
+Starts after the phase-2 probes pass and the Claude team merge has landed.
+
+| Step | Work | Done when |
+|---|---|---|
+| 2.1 | `priv_git()`, record-based discovery, validators, role resolution, printing; `~/.config/crew/*`; `crew` deployed read-only; session records in the launcher | `tests/crew-priv-test.py`: the test column of 3.4, points 1, 2, 4, 5, 6, 8; a repo with a hostile hook, `core.fsmonitor`, a `filter`, a `url` rewrite, `core.sshCommand` in local config: nothing runs and the key is named; the Claude `crew` self-test still passes. **Gate, before any `allow` rule ships** |
+| 2.2 | Role partials for craft-engineer, security-reviewer, solo; the three Claude files become templates | Golden test: byte-identical to the merged Claude files |
+| 2.3 | `engineer` and `reviewer` profiles; reference files | Each parses; instructions equal the rendered partial; `reviewer` uses `envious-read` |
+| 2.4 | `crew commit`, `commit-here`, `crew codex start/resume/wait/status/prune`, the interactive form, the supervisor; rules for these verbs | `tests/crew-codex-test.py`, scratch repos and a stub `codex`: names, base, one workspace per run, leftovers committed, branch block, run cap, refused roles and briefs, `.codex/` refused, a secret-list path or a filtered path refuses the commit, events not kept, prune removes only finished runs past the age |
+| 2.5 | Probes V15, V18, V25 | The lead-only check holds against an environment or directory override; the lead can write a brief; a run started by `crew` finds the login |
 
 ### Phase 3: the lead, the gate, the push
 
 | Step | Work | Done when |
 |---|---|---|
-| 3.1 | Split `orchestrator.md` into shared and per-tool partials; `orchestrator.md.tmpl` | Golden test: byte-identical |
-| 3.2 | Base config becomes the lead: `envious-lead`, orchestrator instructions, `CREW_ROLE` | Config test: the lead profile writes only the briefs directory |
-| 3.3 | `crew regulated`, `crew review`, `crew integrate` | Scratch-repo tests: marker lookup matches the four cases in `orchestrator.md` (no marker, fenced, agent's commit, his commit); integrate refuses a dirty or stale integration workspace, a missing verdict, `BLOCK`, a waived marker change, a conflict; `HEAD^2` equals the reviewed SHA |
-| 3.4 | `crew push`, `crew pr`; rules for the verbs, `crew push` as `prompt` | `tests/crew-push-test.py`, a bare repo as `origin` and a stub `gh`: only `cramer/<name>` is ever created; refused: bad name, existing branch, non-merge commit on the first-parent line, CI definition changed, missing `--deploy-check`, a non-lead `CREW_ROLE`, any extra argument; nothing is force-pushed |
+| 3.1 | Split `orchestrator.md` into shared and per-tool partials | Golden test: byte-identical |
+| 3.2 | Base config becomes the lead | Config test: the lead profile writes only the briefs directory |
+| 3.3 | `crew regulated`, `crew review`, `crew integrate` | Scratch-repo tests: the four marker cases from `orchestrator.md`; 3.4 points 7 and 9; integrate refuses a dirty or stale integration workspace, a missing verdict, `BLOCK`, any waiver in a regulated repo, a waiver on a marker or 3.6 path in a marked repo, a conflict; `HEAD^2` equals the reviewed SHA |
+| 3.4 | `crew fetch`, `crew push`, `crew pr`; pinned `gitleaks`; rules, `push` and `pr` as `prompt` | `tests/crew-push-test.py`, a bare repo as the remote and a stub `gh`: only `cramer/<name>` is ever created; refused: bad name, existing branch, non-merge commit on the first-parent line, CI definition changed, missing `--deploy-check`, a non-lead caller, an extra argument, a remote owner off the list, any non-allowlisted local config key, a planted secret, an LFS path; a pre-push hook in the repo does not run; nothing is force-pushed |
 | 3.5 | `security-reviewer` on the `crew` diff | APPROVE |
-| 3.6 | A week of use with `crew push` as `prompt`; probes clean | Flip `crew push` to `allow` (N2) |
+| 3.6 | Use, with every push and PR a prompt | Flipping `crew push` to `allow` is **Cramer's own edit** (N2); no step here does it |
 
-### Phase 4: niceties, each optional
+### Phase 4: each optional
 
-`$crew` skill; `tui.status_line`; fish completions; Notion MCP; a registry
-allow-list (`features.network_proxy`, `network.domains` [S9]) so headless installs
-work; `cosign` verification (N5); `/etc/codex/requirements.toml` (D8); `crew` as
-an MCP server (M4).
+`$crew` skill; `tui.status_line`; fish completions; a registry allow-list so a headless engineer can install dependencies
+(`network.domains` [S9], its own review); `git lfs push` in `crew push`;
+`/etc/codex/requirements.toml` (D8); `crew` as an MCP server (M4).
 
-**First task for craft-engineer:** step 1.1, on its own branch. It changes
-nothing a user can see and everything else builds on it.
+**Next task for craft-engineer** after 1.1: step 1.2 in `hold` mode, once the
+reviewer has confirmed this revision and Cramer has chosen the version to hold.
 
 ## 8. Decisions
 
-**Answered** (see the table at the top): D0 yes, D1 the team, D2 push through the
-lead, D3 him, D5 yes, D6 ok, D7 latest, D8 deferred.
+**Answered:** D0 yes (cleared for regulated repos), D1 a team, now four roles,
+D2 the lead may push, D3 approvals go to him, D5 shared partials, D6 model
+unset, D8 `/etc/codex` deferred.
 
-**Still open**
+**Assumed, open.** Each is designed to the conservative position. A different
+answer is the edit in the last column.
 
-| # | Decision | Recommendation | Consequence of the alternative |
+| # | Question | Assumed | If he answers otherwise |
 |---|---|---|---|
-| D4 | Plain `codex` in his checkout: read-only lead or workspace-write | Read-only | Section 5.7 |
-| N1 | Which sign-in Codex uses for Queue work (ChatGPT workspace or API key); retention follows the account [S16] | Say which, so `AGENTS.md` can name it | None for the config; not a blocker |
-| N2 | `crew push` ships as a `prompt` for the first week, then `allow` | Yes | Straight to `allow`: his stated rule from day one, resting on an experimental rule engine and new code before either has been watched |
-| N3 | Under Codex every PR is a prompt; an advance yes becomes a keypress | Accept | `crew pr` as `allow` and the yes asked in conversation: parity with Claude, and nothing mechanical stops a PR being opened |
-| N4 | May the lead waive the gate with a stated reason when it judges no trigger applies? | Yes: parity with the Claude orchestrator; the waiver is recorded and reported | Always review in a regulated repo: the last written step of the gate becomes mechanical, at the cost of a reviewer run per branch |
-| N5 | Add `cosign` to `packages.yaml` so release signatures are verified | Yes, once V16 confirms the identity | Integrity only: the SHA-256 from the same origin as the binary |
-| N6 | Is `docs/` meant to deploy to `~/docs`? | Not Codex-specific; if not, `docs` goes in `.chezmoiignore` and `.chezmoiremove` | - |
+| D4 | Plain `codex` in his checkout: read-only lead, or workspace-write | Read-only | One line: `default_permissions`. Section 5.8 |
+| D7 | Linux install | Held at a hand-verified version now; "latest" at least 7 days old, signature mandatory, after V16 | `packages.codex.mode`, `min_age_days`. Dropping the signature requirement is not offered |
+| N1 | Which sign-in Codex uses for Queue work | Unknown. **Blocks use on regulated repos, not the build**; probes use scratch repos and synthetic data | The compliance checklist in section 9 |
+| N2 | `crew push`: prompt or allow | `prompt`. The flip is his own edit to `envious.rules` | One word in one rule |
+| N3 | PRs | Every PR is a prompt | `crew pr` to `allow`, with the yes asked in conversation as on the Claude side |
+| N4 | May the lead waive the gate | Not in a regulated repo: every branch is reviewed. A recorded waiver only where the repo is marked not regulated | One condition in `crew integrate` |
+| N5 | `cosign` | Required; pinned in `packages.yaml` | None offered: without it `latest` mode cannot run |
+| N6 | `docs/` deploying to `~/docs` | `docs` added to `.chezmoiignore`; the files already deployed are named one by one in `.chezmoiremove`, never the directory, which may hold his own files (step 1.4) | Drop both |
+| N7 (new) | Web search inside Codex | Off | `web_search = "cached"` once V22 passes |
+| N8 (new) | Which GitHub owners `crew push` may push to | The list starts empty, so `crew push` refuses until he names them (his user, the work organisation) | Data in `~/.config/crew/config.toml` via chezmoi data |
 
-## 9. Risks, and what to verify on a logged-in machine
+## 9. Risks, probes and the compliance checklist
 
 **Risks**
 
 1. **Experimental and beta foundations**: rules [S5], permission profiles [S9],
-   `execpolicy check` [S14]. Mitigation: the probe gate on every new release.
-2. **No pin.** A release lands whenever `chezmoi apply` runs (6.2).
-3. **`crew` is now part of the safety boundary.** Its push and gate checks need
-   the review and tests a guard would get.
-4. **Headless specialists that cannot use the network** may make the team less
-   useful than hoped for infra and hardware work (5.6).
-5. **Rule bypass by unparseable scripts** [S5][S7]. The design does not rest on
-   `forbidden` rules.
-6. **Unsandboxed hooks** through `git commit` and `crew push` (3.3).
-7. **Transcripts on disk**: `~/.codex/history.jsonl`, session files, and now
-   `.git/crew/runs/` hold what agents read and wrote. No secrets or PHI belong in
-   a brief.
-8. **Two leads, one integration workspace.** A Claude and a Codex orchestrator in
-   one repo share `<repo>.orchestrator`; `crew integrate`'s clean-and-at-tip
+   `execpolicy check` [S14]. Mitigation: the probe gate, per binary, at launch.
+2. **`crew` is the safety boundary for everything that leaves the sandbox.**
+   Mitigation: 3.4, built and reviewed first.
+3. **Cross-tool exposure** (3.8) is reduced, not closed.
+4. **A generalist without the network** may be of limited use for
+   infrastructure and hardware work (5.1).
+5. **The signing identity is derived, not observed** (6.2). Until V16, a hold.
+6. **Transcripts on disk** (3.5): session files exist while resume does.
+7. **Two leads, one integration workspace.** `crew integrate`'s clean-and-at-tip
    check stops the second one.
-9. **Templating the Claude files**: the golden tests are the guard.
+8. **Templating the Claude files** while the Claude team is being merged: the
+   role steps wait for that merge.
+9. **The secret list is a deny list.** A credential file nobody listed is
+   readable. The alternative, a read allowlist (`:minimal` plus the workspace),
+   is the stronger design and breaks most toolchains; not proposed.
 
-**Probes.** V1-V12 are from revision 1; V13-V18 are new.
+**Could not resolve; needs the reviewer or Cramer**
 
-| # | Question | Why it matters |
+- The `pushInsteadOf` conflict (3.4, point 3): my design ignores global config
+  and applies the rewrite in `crew`. The reviewer should confirm.
+- Keyring or file (3.5): depends on V19.
+- The secret list is tagged per tool, and `settings.json` is tied to it by a
+  test, not rendered from it (3.5). The reviewer should confirm.
+- Exact key names and layering of `shell_environment_policy` for "core plus an
+  include list": appendix A states the intended result; V15 checks what a
+  command actually sees.
+
+**Probes.** All run in scratch repositories with synthetic data until N1 is
+settled. "Gate" says what a probe must pass before: **R** any use in a regulated
+repo, **P2** phase 2, **P3** phase 3.
+
+| # | Question | Gate |
 |---|---|---|
-| V1 | Does `forbidden` stop a command that needs neither network nor `.git` (`gh auth token`)? | Otherwise those rows are written-only |
-| V2 | Does a `prompt` rule always reach the user under `on-request`? | `crew pr`, the ask list |
-| V3 | An unparseable script hiding a forbidden command: does it stop at the sandbox? | The backstop |
-| V4 | Permission-profile `deny`: enforced for shell reads and `apply_patch`, Linux and macOS? `codex sandbox` syntax for a named profile | Secret reads; the offline probes |
-| V5 | In a linked worktree, does `git commit` fail in the sandbox and pass through the `allow` rule? | Checkpoint commits |
-| V6 | Linux sandbox cannot start: refuse, or run unsandboxed? | Fail-open risk |
-| V7 | Does a new workspace path raise a trust prompt (interactive) or block (`exec`)? What does Codex write to `config.toml`? | Headless starts; the modify template |
-| V8 | Size limit on `developer_instructions` (the orchestrator text is about 14 KiB) | The lead |
-| V9 | Is the Docker socket reachable from the sandbox? | Sandbox escape |
-| V10 | Is a keyring available on his Linux and WSL machines? | `auth.json` in plaintext otherwise |
-| V11 | `commit_attribution`: seen only in a search-result summary | Git rule 5 |
-| V12 | What a syntax error in a `.rules` file does at startup | Fail-open risk |
-| V13 | Does `codex exec --profile <role>` honour the profile's `default_permissions`, or stay read-only unless `--sandbox` is passed (which would drop the deny entries)? | **The team.** Fallback: `-c default_permissions=...` on the command line; if neither works, specialists run under legacy `workspace-write` and secret reads become written |
-| V14 | Does an `allow` rule match an absolute-path first token, and is a chain with one unmatched command kept in the sandbox as a whole? | The `crew` verbs |
-| V15 | Does `shell_environment_policy.set` from a profile reach every command, and can a tool call override the environment or working directory? | The lead-only check |
-| V16 | The certificate identity and issuer in a real `codex-<triple>.sigstore` bundle; does `cosign verify-blob` pass against the unpacked binary? | N5 |
-| V17 | A headless run needing approval: does the action fail and the run continue or exit, with what status? Does it ever hang? | Supervisor design |
-| V18 | Can the lead's file-edit tool write to an absolute path outside the workspace that its profile grants? | Briefs. Fallback: the brief as one quoted argument |
+| V1 | Does `forbidden` stop a command that needs neither network nor `.git` (`gh auth token`)? If not, the token is protected only by the deny entry and V19 | R |
+| V2 | Does a `prompt` rule always reach the user under `on-request`? | R |
+| V3 | An unparseable script hiding a forbidden command: does it stop at the sandbox? | R |
+| V4 | Permission-profile `deny`: enforced for shell reads and `apply_patch`, Linux and macOS? The `codex sandbox` syntax for a named profile | R |
+| V5 | Retired: no rule allows `git commit` any more | - |
+| V6 | Linux sandbox cannot start: refuse, or run unsandboxed? | R |
+| V7 | A new workspace path: trust prompt, or a block under `exec`? What is written to `config.toml`? **Does an untrusted directory's `.codex/config.toml`, rules or hooks load? Is trust keyed by path or by repository?** | R |
+| V8 | Size limit on `developer_instructions` (the orchestrator text is about 14 KiB) | - |
+| V9 | Is the Docker socket reachable from the sandbox? | R |
+| V10 | Is a keyring available on his Linux and WSL machines? | R |
+| V11 | `commit_attribution`: seen only in a search-result summary | - |
+| V12 | What a syntax error in a `.rules` file does at startup | R |
+| V13 | Under `codex exec --profile engineer`: a workspace write succeeds, a denied read fails, an outbound connection fails. All three. A fallback is not adopted without review | P2 |
+| V14 | **Critical.** Does an `allow` rule match an absolute-path first token and nothing else (not a different path, not the same verb behind `env`, `sh -c`, or a variable assignment)? Is a chain with one unmatched command kept in the sandbox as a whole? | R |
+| V15 | Does the profile's environment reach every command; what does a command's environment actually contain; can a tool call override the environment? | P3 |
+| V16 | The certificate identity and issuer in a real `.sigstore` bundle; does `cosign verify-blob` pass with them pinned, in the old bundle format? | R, and before `latest` mode |
+| V17 | A headless run needing approval: does the action fail and the run continue or exit, with what status? Does it ever hang? | P2 |
+| V18 | Can the lead's file-edit tool write to the briefs directory outside its workspace? | P3 |
+| V19 | Unix sockets from the sandbox: ssh-agent, gpg-agent, the D-Bus session bus and Secret Service, Docker, and on macOS the keychain | P2 |
+| V20 | Can a sandboxed process create a nested `.git`, `.husky/` or `.codex/` in its workspace? | P2 |
+| V21 | Can a tool call set its working directory outside the writable roots, and does an allow-matched command run there? | P2 |
+| V22 | Does `web_search = "cached"` avoid live third-party fetches? | before N7 changes |
+| V23 | Does `gh pr view <non-GitHub URL>` make an outbound request? No `gh` command is allowed now; this matters only if a `gh` read is ever proposed for `allow` | before any such rule |
+| V24 | The Team ID on the cask's binary, from a verified install | R on macOS |
+| V25 | From the environment `crew` builds: does a headless `codex` find the login, does `git push` authenticate with the key file and no agent, does `gh` find its token? | P3 |
 
 Also unconfirmed: whether custom prompts still exist (the design uses a skill);
 the full `tui.status_line` id list; whether `/etc/codex/requirements.toml` is
 honoured outside an enterprise deployment; whether Zed's `codex-acp` reads
-`~/.codex/config.toml`; whether the release asset list contains
-`codex-package_SHA256SUMS` (named by the installer; the listing I could read was
-truncated).
+`~/.codex/config.toml`; whether `codex exec` can run without writing a session
+file; whether Codex checks its bundled `bwrap` against a built-in digest (the
+release workflow computes one [S28]).
+
+**Confirm with Queue compliance before first use on a regulated repo**
+
+1. Which account and sign-in Codex uses for Queue work (N1).
+2. A BAA or equivalent that covers Codex CLI on that account.
+3. Retention of prompts and outputs on OpenAI's side, and whether zero retention
+   applies.
+4. No use of content for training.
+5. Data residency, if Queue has a requirement.
+6. Feedback uploads, analytics and cloud tasks are off (the config sets the
+   first two; the third is a matter of not using it).
+7. The local retention period for run records and session files (14 days
+   assumed).
 
 ## 10. Appendices: drafts
 
@@ -719,14 +1042,17 @@ truncated).
 # Codex back to the legacy sandbox and drops every deny below.
 approval_policy     = "on-request"
 approvals_reviewer  = "user"
-default_permissions = "envious-lead"
+default_permissions = "envious-read"     # "envious-lead" from step 3.2
 model_reasoning_effort = "medium"
 project_doc_fallback_filenames = ["CLAUDE.md"]
 commit_attribution  = ""
-web_search          = "cached"
-cli_auth_credentials_store = "auto"
+web_search          = "disabled"
+cli_auth_credentials_store = "keyring"   # rendered "file" where no keyring; never "auto"
 check_for_update_on_startup = false
-developer_instructions = """<the orchestrator text, Codex variant (phase 3)>"""
+# developer_instructions = """<the orchestrator text, Codex variant (step 3.2)>"""
+
+[history]
+persistence = "none"
 
 [features]
 memories = false
@@ -738,9 +1064,18 @@ enabled = false
 [feedback]
 enabled = false
 
+# Intended result: a command sees the names in include_only and nothing else.
+# Key names and layering to be confirmed (V15); the test asserts the result.
 [shell_environment_policy]
-inherit = "all"
-ignore_default_excludes = false     # drop *KEY*, *SECRET*, *TOKEN* from commands
+inherit = "core"
+ignore_default_excludes = false          # keep Codex's *KEY*, *SECRET*, *TOKEN*
+include_only = ["HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_*",
+  "TERM", "TMPDIR", "TZ", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
+  "XDG_STATE_HOME", "JAVA_HOME", "CARGO_HOME", "RUSTUP_HOME", "GOPATH",
+  "CREW_ROLE"]
+exclude = ["SSH_AUTH_SOCK", "GPG_AGENT_INFO", "DBUS_SESSION_BUS_ADDRESS",
+  "DOCKER_HOST", "KUBECONFIG", "XDG_RUNTIME_DIR", "*PASSWORD*", "*PASSWD*",
+  "*CREDENTIAL*", "*AUTH*", "DATABASE_URL"]
 set = { CREW_ROLE = "orchestrator" }
 
 [tui]
@@ -760,15 +1095,13 @@ enabled = false
 "~/.ssh" = "deny"
 "~/.gnupg" = "deny"
 "~/.aws" = "deny"
-"~/.azure" = "deny"
-"~/.kube/config" = "deny"
+"~/.kube" = "deny"
 "~/.config/gh" = "deny"
-"~/.config/gcloud" = "deny"
-"~/.docker/config.json" = "deny"
-"~/.netrc" = "deny"
-"~/.databrickscfg" = "deny"
-"~/.terraform.d/credentials.tfrc.json" = "deny"
+"~/.git-credentials" = "deny"
 "~/.codex/auth.json" = "deny"
+"~/.codex/sessions" = "deny"
+"~/.claude/projects" = "deny"
+# ... every entry of 3.5 ...
 
 [permissions.envious-read.filesystem.":workspace_roots"]
 "**/.env" = "deny"
@@ -790,12 +1123,16 @@ extends = "envious-read"
 [permissions.envious-write]
 description = "Write inside the workspace only, no network, no secrets."
 extends = ":workspace"
-# ...same network table and the same two deny tables, plus:
-# [permissions.envious-write.filesystem]
-# "~/.claude" = "read"      # stays read-only even if $HOME is the workspace
+# ...the same network table and the same two deny tables, plus entries that
+# stay read-only even if $HOME is the workspace:
+# "~/.claude" = "read"
+# "~/.codex" = "read"
+# "~/.config/crew" = "read"
+# "~/.local/bin" = "read"
+# "~/.local/state/codex-launch" = "read"
 ```
 
-A role profile, `~/.codex/craft-engineer.config.toml`:
+A role profile, `~/.codex/engineer.config.toml`:
 
 ```toml
 # DRAFT
@@ -804,23 +1141,59 @@ model_reasoning_effort = "medium"
 developer_instructions = """<the craft-engineer text, Codex variant>"""
 
 [shell_environment_policy]
-set = { CREW_ROLE = "craft-engineer" }
+set = { CREW_ROLE = "engineer" }
+```
+
+`.chezmoidata/agent-secrets.yaml`, shape:
+
+```yaml
+# DRAFT
+agent_secrets:
+  home:
+    - { path: "~/.ssh" }                       # tools default to [claude, codex]
+    - { path: "~/.claude/projects", tools: [codex] }
+  workspace:
+    - { glob: "**/.env" }
+```
+
+`.chezmoidata/packages.yaml`, additions:
+
+```yaml
+# DRAFT. No values here are real.
+packages:
+  codex:
+    mode: hold                 # hold | latest
+    version: "<verified by hand>"
+    sha256: { x86_64: "<digest>", aarch64: "<digest>" }
+    min_age_days: 7
+    issuer: ""                 # filled after V16
+    identity_prefix: ""        # filled after V16
+    macos_team_id: ""          # filled after V24
+  cosign:
+    version: "<pinned>"
+    sha256: { x86_64: "<digest>", aarch64: "<digest>" }
 ```
 
 ### B. Rules (`private_dot_codex/rules/envious.rules.tmpl`)
 
-`CREW` below stands for the rendered absolute path of `~/.claude/bin/crew`.
+`CREW` stands for the rendered absolute path of `~/.claude/bin/crew`.
 
 ```python
 # DRAFT. A speed bump that routes commands. The sandbox is the boundary.
+# The ONLY allow rules are crew verbs. tests/codex-config-test.py enforces it.
 
-# the team's exits from the sandbox: names in, validation inside crew
+# phase 2
 prefix_rule(pattern = [CREW, "codex", ["start", "resume"]], decision = "allow",
-    justification = "Launches a sandboxed specialist; crew validates role and brief.")
-prefix_rule(pattern = [CREW, ["review", "integrate"]], decision = "allow",
-    justification = "The gate and the --no-ff merge, in the orchestrator workspace.")
-prefix_rule(pattern = [CREW, "push"], decision = "prompt",   # "allow" after step 3.6
-    justification = "crew builds the refspec: origin, cramer/<name>, never the base.")
+    justification = "Launches a sandboxed role; crew validates role and brief.")
+prefix_rule(pattern = [CREW, "commit"], decision = "allow",
+    justification = "A message and nothing else; crew commits in the run's workspace, hooks off.")
+prefix_rule(pattern = [CREW, "commit-here"], decision = "prompt",
+    justification = "A commit in Cramer's own directory.")
+# phase 3
+prefix_rule(pattern = [CREW, ["review", "integrate", "fetch"]], decision = "allow",
+    justification = "The gate, the --no-ff merge, the pinned fetch.")
+prefix_rule(pattern = [CREW, "push"], decision = "prompt",
+    justification = "crew builds the refspec and URL. Making this allow is Cramer's edit.")
 prefix_rule(pattern = [CREW, "pr"], decision = "prompt",
     justification = "Opening a PR needs Cramer's yes, every time.")
 prefix_rule(pattern = [CREW, "clean"], decision = "forbidden",
@@ -863,6 +1236,9 @@ prefix_rule(pattern = ["kubectl", "delete", ["namespace", "namespaces", "ns"]], 
     justification = "Never. Hard rules.", match = ["kubectl delete ns x"])
 
 # ask, even if the network is ever opened
+prefix_rule(pattern = ["git", ["fetch", "pull"]], decision = "prompt",
+    justification = "Use crew fetch. A raw fetch can name a command or a URL.",
+    match = ["git fetch --upload-pack=x origin"])
 prefix_rule(pattern = ["terraform", "apply"], decision = "prompt",
     justification = "Applying is Cramer's: give the command and the rollback.",
     match = ["terraform apply"])
@@ -885,14 +1261,6 @@ prefix_rule(pattern = ["gh", "pr", "review"], decision = "prompt",
     justification = "Approving a PR is a decision.", match = ["gh pr review 12 --approve"])
 prefix_rule(pattern = ["gh", "api"], decision = "prompt",
     justification = "A prefix cannot tell a read from a merge.", match = ["gh api repos/o/r/pulls"])
-
-# free: blocked by the sandbox (.git, network) but routine. Never an interpreter.
-prefix_rule(pattern = ["git", ["add", "commit", "fetch"]], decision = "allow",
-    justification = ".git is read-only in the sandbox.", match = ["git commit -m x"])
-prefix_rule(pattern = ["gh", "pr", ["view", "list", "diff", "checks", "status"]], decision = "allow",
-    justification = "Read-only.", match = ["gh pr view 12"])
-prefix_rule(pattern = ["gh", "run", ["view", "list"]], decision = "allow",
-    justification = "Read-only.", match = ["gh run list"])
 ```
 
 `tests/agent-command-intents.tsv`, a few rows (command, outcome, how):
@@ -900,16 +1268,22 @@ prefix_rule(pattern = ["gh", "run", ["view", "list"]], decision = "allow",
 ```
 gh pr merge 12                         blocked   rule
 gh -R o/r pr merge 12                  asked     network (no rule matches)
+gh pr view 12                          asked     network (no rule matches)
 git push origin main                   blocked   rule
 git -C ../x push origin main           asked     network (no rule matches)
-CREW push hdmi-console                 asked     rule (free after step 3.6)
+git commit -m "x"                      asked     sandbox (.git read-only; no rule)
+git commit -F ~/.ssh/id_ed25519        asked     sandbox (.git read-only; no rule)
+git fetch --upload-pack=x origin       asked     rule
+CREW commit "tidy the parser"          free      rule (phase 2)
+CREW commit --amend                    refused   crew (an argument beginning with -)
+CREW push hdmi-console                 asked     rule
 CREW pr hdmi-console                   asked     rule
 CREW clean --all                       blocked   rule
 terraform -chdir=prod destroy          asked     network (no rule matches)
 kubectl --context prod get pods        asked     network
-git commit -m "x"                      free      allow rule
 rm -rf build                           free      sandbox (workspace only)
 cat ~/.ssh/id_ed25519                  blocked   permission profile
+cat ~/.git-credentials                 blocked   permission profile
 ```
 
 ### C. `~/.codex/AGENTS.md`, outline
@@ -917,22 +1291,22 @@ cat ~/.ssh/id_ed25519                  blocked   permission profile
 ```
 # Working rules (user-level, Codex)
 <who Cramer is; regulated unless marked>
-<your profile names your role; with no profile you are the orchestrator>
+<your profile names your role; with no profile you are the lead>
 <a refusal by the sandbox, a rule, crew or Cramer is an answer: do not
  rephrase, wrap, or script a command to get past it; never ask for approval
- of a raw git push or gh pr command>
+ of a raw git push, git commit, git fetch or gh pr command>
 <if you are headless, nothing can be approved: report what you could not run>
 ## Restrictions      {{ template "agent-rules/restrictions.md" ... }}
-## Git               <Codex text: checkout read-only; commit only in your
-                      workspace; only the lead integrates and pushes, through
-                      crew, as cramer/<name>; a PR needs Cramer's yes; never
-                      merge a PR; never delete a workspace or agent/ branch;
-                      no AI attribution>
+## Git               <Codex text: checkout read-only; you do not run git
+                      commands that write: the engineer commits with
+                      crew commit, solo with crew commit-here; only the lead
+                      integrates and pushes, through crew, as cramer/<name>;
+                      a PR needs Cramer's yes; never merge a PR; never delete
+                      a workspace or agent/ branch; no AI attribution>
 ## Hard rules        {{ template "agent-rules/hard-rules.md" ... }}
 ## Conventions       {{ template "agent-rules/conventions.md" ... }}
 ## Formatting        {{ template "agent-rules/formatting.md" ... }}
-## Hand-off          <the branch block; one line naming any security-gate
-                      trigger the change touches, or "none">
+## Hand-off          <the branch block>
 ```
 
 ## 11. Sources
@@ -964,6 +1338,7 @@ redirects.
 - [S22] Issue 12862, `--worktree` (search-result summary only): https://github.com/openai/codex/issues/12862
 - [S23] chezmoi modify templates: https://www.chezmoi.io/user-guide/manage-different-types-of-file/
 - [S24] Non-interactive mode: https://learn.chatgpt.com/docs/non-interactive-mode
-- [S25] Official installer script: https://releases.openai.com/codex/install.sh
+- [S25] Official installer script (asset names, archive layout, checks): https://releases.openai.com/codex/install.sh
 - [S26] Linux signing action: https://github.com/openai/codex/blob/main/.github/actions/linux-code-sign/action.yml
 - [S27] Releases API (asset digests, `.sigstore` assets): https://api.github.com/repos/openai/codex/releases/latest
+- [S28] Release workflow (tag trigger, what is signed; first 1,000 of 2,245 lines read): https://github.com/openai/codex/blob/main/.github/workflows/rust-release.yml
