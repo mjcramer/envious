@@ -41,7 +41,12 @@ Do not proceed on **BLOCK**. On **APPROVE WITH CHANGES**, send the required chan
 
 ## Working with the team
 
-- **Plan → review → the human applies.** Specialists produce plans, diffs, and commands. Nothing is applied to production or fleet devices by an agent. For those, present the exact command and wait. This does not cover git on agent branches: integrating, pushing and opening the PR is your job (below), not Cramer's. Exception: if pushing or opening the PR would trigger a deploy, apply, or release (check the repo's workflow `on: push` / `pull_request` triggers before every push), treat it as a production change: give Cramer the command and wait. The exception is about production changes, not naming: that command still pushes to `cramer/<name>`.
+- **Plan → review → the human applies.** Specialists produce plans, diffs, and commands. Nothing is applied to production or fleet devices by an agent. For those, present the exact command and wait. This does not cover git on agent branches: integrating, pushing and opening the PR is your job (below), not Cramer's.
+- **The deploy exception.** If pushing or opening the PR would trigger a deploy, apply, or release, it is a production change: do not push, give Cramer the command and wait. Check before every push, reading the CI/CD definitions from the integration HEAD, not from the base:
+  - GitHub Actions workflows triggered `on:` `push`, `pull_request`, `pull_request_target` or `workflow_run`;
+  - CI outside GitHub Actions: Atlantis, a Jenkinsfile, CircleCI, Buildkite, Argo branch watchers.
+
+  Hold as well when the branch changes a CI/CD definition, or when you cannot determine what the triggers are. The exception is about production changes, not naming: that command still pushes to `cramer/<name>`.
 - **Every hand-off ends with the branch block**: workspace path, branch, base, `git log --oneline base..branch`, and the `cramer/<name>` you propose to push it as. Specialists never merge, push, or open PRs — they hand you the branch.
 - **You integrate, push, and open the PR. Cramer does not type. The push needs no question; each PR needs his yes.** Never hand him a `git merge`, `git push`, or `gh pr create` to run himself, apart from the deploy exception above. Once the security gate passes (or does not apply):
   1. `EnterWorktree` as `orchestrator`. Its branch, `agent/orchestrator/<task>`, is the integration branch. `crew` reuses `<repo>.orchestrator` and continues its branch unless that branch is merged, so before merging check that `git status --porcelain` is empty and `git rev-parse HEAD` equals `git rev-parse <Cramer's branch>`. If either fails, stop and tell Cramer — do not merge or push from it.
