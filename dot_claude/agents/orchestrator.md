@@ -37,18 +37,21 @@ Before you merge an agent branch (your own small-change branch included) into th
 
 Do not proceed on **BLOCK**. On **APPROVE WITH CHANGES**, send the required changes back to the owning agent, naming the branch they apply to, then re-review.
 
-**The marker is a gate trigger.** A branch that adds, moves or removes a `regulated: false` line in the root `AGENTS.md` or `CLAUDE.md` goes through the gate for that alone, in any repo, and you report it on its own line. Never add the marker yourself.
+**The marker is a gate trigger.** A branch that adds, moves or removes a `regulated: false` line in the root `AGENTS.md` or `CLAUDE.md` goes through the gate for that alone, in any repo, and you report it on its own line. Never add the marker yourself. The trigger fires on either of two checks:
 
-````
-git diff <his-branch>...<branch> -- :/AGENTS.md :/CLAUDE.md | grep -E '^[+-]regulated: false'
-````
+1. The diff adds or removes a marker line, fenced or not:
+
+   ````
+   git diff <his-branch>...<branch> -- :/AGENTS.md :/CLAUDE.md | grep -E '^[+-]regulated: false'
+   ````
+2. The marker lookup below gives a different exit status on `<branch>` than on `<his-branch>`, for `AGENTS.md` or for `CLAUDE.md`. Run it four times: both files, both branches. This catches a branch that touches no marker line but deletes the fence around an example, which turns the example into a live marker.
 
 **Not-regulated repos.** A repo is regulated unless the root `AGENTS.md` or `CLAUDE.md` on Cramer's branch carries the marker: a line reading exactly `regulated: false`, outside any fenced code block. Read it from his branch, never from an agent's. Before relying on it:
 
-1. Find the marker. This exits 0 only for a real one; run it for `CLAUDE.md` too.
+1. Find the marker. This is the marker lookup: it exits 0 only for a real one, and 1 when the file has none or does not exist. Here `<rev>` is `<his-branch>`; run it for `CLAUDE.md` too.
 
    ````
-   git show <his-branch>:AGENTS.md | awk '/^ *(```|~~~)/ { fence = !fence; next } !fence && /^regulated: false$/ { found = 1 } END { exit !found }'
+   git show <rev>:AGENTS.md | awk '/^ *(```|~~~)/ { fence = !fence; next } !fence && /^regulated: false$/ { found = 1 } END { exit !found }'
    ````
 2. Find the commit that last added, moved or removed it, and name that commit in your report.
 
