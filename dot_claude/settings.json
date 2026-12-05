@@ -4,8 +4,7 @@
   },
   "agent": "orchestrator",
   "model": "opus",
-  "effortLevel": "high",
-  "skipDangerousModePermissionPrompt": true,
+  "effortLevel": "medium",
   "statusLine": {
     "type": "command",
     "command": "~/.claude/statusline.sh",
@@ -103,8 +102,10 @@
       "mcp__claude_ai_Notion__notion-update-page"
     ],
     "ask": [
-      "Bash(gh pr review *)",
-      "Bash(git reset *)",
+      "Bash(gh pr review *--approve*)",
+      "Bash(gh pr review *-a*)",
+      "Bash(git -C * reset *--hard*)",
+      "Bash(git reset *--hard*)",
       "Bash(helm install *)",
       "Bash(helm upgrade *)",
       "Bash(kubectl apply *)",
