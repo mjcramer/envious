@@ -2136,13 +2136,26 @@ one, and stops at the first bare `--`:
    `flags` for the current path. Arity 0: an `=` part refuses. Arity 1:
    the value is the `=` part, or else the next token, which must exist and
    must not begin with `-` (so `--model --` and `--model --sandbox` refuse
-   here, and V28's question does not arise). A value is not read as a
-   word, except where the launcher already checks values: the `-c` key,
-   the approval value, and `--cd`, which the project check uses.
+   here, and V28's question does not arise). **A detached value that
+   equals a command word refuses** (re-review of revision 5, R1): when the
+   value is the next token and that token is a subcommand, an alias or a
+   verb anywhere in `ALLOWED`, or any word in `REFUSED_REASONS`, the
+   launcher refuses with
+   `codex: refused: --profile cloud. "cloud" is a command word; write --profile=cloud.`
+   The first draft of this walk said a value is not read as a word, so
+   `--profile cloud` passed, and it was safe only for as long as the
+   launcher's arity for `--profile` matched the binary's: with the two out
+   of step, Codex would have run `cloud`. The denylist refuses a refused
+   word in any position, a flag's value included, and this keeps that
+   cushion. The attached form cannot be misread by either side, so it is
+   the way to pass such a value. Beyond that, a value is not read, except
+   where the launcher already checks values: the `-c` key, the approval
+   value, and `--cd`, which the project check uses.
 3. **A token beginning `-`, other than `-` alone**: its second character
    must be in `shorts`; then as the long flag, with the value attached
-   (`-mVALUE`, `-m=VALUE`) or next. Anything else refuses, bundles
-   included. Check 4 of 7.3 already holds that no short flag but `-h` and
+   (`-mVALUE`, `-m=VALUE`) or next, and a detached value that equals a
+   command word refuses as in rule 2 (`-p cloud`; write `-p=cloud`).
+   Anything else refuses, bundles included. Check 4 of 7.3 already holds that no short flag but `-h` and
    `-V` takes no value.
 4. **A bare token that is in `subcommands` for the current path**, when no
    argument has been seen at this path yet: the path becomes one word
