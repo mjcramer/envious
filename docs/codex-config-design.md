@@ -2433,7 +2433,7 @@ with the hooks he would get committing himself.
 | 1.1 **on `main`** | Rule partials; `CLAUDE.md` to `CLAUDE.md.tmpl`; the Claude self-test's hash line follows | `tests/agent-rules-test.py`: rendered `CLAUDE.md` equals the golden file byte for byte |
 | 1.2 **built, not merged** (`agent/craft-engineer/codex-install-launcher`, 84e700b) | `bubblewrap`, the `cosign` pin, `packages.codex` in `hold` mode with `verified_sha256`, the install script, the launcher | `tests/codex-install-test.py`, synthetic releases on a local server, 369 checks passing at 84e700b. Installer: holds while unverified, installs, repeats, upgrades, refuses hostile archives, offline, the AppArmor advice (6.2). Launcher: probes, digest tracking, `bwrap`, flags, variables, project, rules (6.3). **Not built:** the `latest`-mode cases of revision 3 (bad signature, missing bundle, missing `cosign`, a release 3 days old, a prerelease, a replaced asset) wait for `latest`; the probe run and the record are step 1.5. Merges with 1.5 |
 | 1.3 **on `main`** (08b33e7) | `agent-secrets.yaml`; `settings.json` as a template rendering the `Read(...)` denies from it; the two `.git/crew` `Edit` denies | 7.1. The `//**/` follow-up is being built separately |
-| 1.4 **built, reviewed, being amended** (`agent/craft-engineer/codex-managed-config`, 29e5d15 when read) | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; the daemon's settings file; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | 7.2. Gate. The `latest` change asks nothing new of it; its review's findings are in 7.2 and its open item is N21 |
+| 1.4 **built, reviewed, being amended** (`agent/craft-engineer/codex-managed-config`, 29e5d15 when read) | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; the daemon's settings file; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | 7.2. Gate. The `latest` change asks nothing new of it; its review's findings are in 7.2 and its open item is N21. The two lines owed to its files (A5's `read` extra; N21's line) are a follow-up branch through the gate, not a condition on applying it ("Next task", below) |
 | 1.5 | The checker (`codex-selftest`) and the after-script that runs it; the launcher changes it brings, including the record's fifth key, `--launcher-probe-key <binary>` and `--launcher-status`; the decisions of 2026-12-06 (N9, N12 to N15); what the review of step 1.4 requires (`--no-daemon`, `agents` and another `HOME` refused, the daemon's settings file in the digest, checks 21 to 23, probes V35 to V38); the gate rules in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune`; the launcher's floor file and its test (6.2, rule 6). **Whether the launcher's argument check is the denylist or the allowlist of 6.3.1 waits on N19, which is answered before this step starts.** The installer stays `hold`, as built, with one change: a refusal is recorded and reported by `selftest-codex` after `current` has been checked, and no longer stops the apply before it (A6) | 7.3 and 7.4. Gate, which is also the whole-branch code review of 1.2 that 84e700b has not had. Merges with 1.2 |
 | 1.6 | Probes on a logged-in machine, scratch repos, synthetic data: the regulated-use list and the phase-2 list (section 9); results appended here | Every probe answered. The R-list results go to `security-reviewer` before any regulated-repo use. A failure returns to design; V13's fallback returns to review. V30 is what step 1.7 waits for |
 | 1.7 (revision 5) | `latest` mode in the installer, Linux: discovery from the tag list, the installer's own `cosign` held to its pin, verification, the age from the bundle, the pre-switch check, `current` moved only on a pass, held and failed results remembered, the one-line messages; `hold` on the same path; `packages.codex` gains `min_age_days`, `check_interval_hours`, `skip` and `signing.repository`, loses `sha256` and `verified_sha256`, and its default mode becomes `latest`; the `packages.yaml` comments corrected; `make codex-update` | 6.2. `tests/codex-install-test.py`, synthetic releases, a stand-in `cosign` and a stand-in checker, all offline: the cases revision 3 listed (bad signature, missing bundle, missing or unvouched `cosign`, a release 3 days old, a prerelease, a replaced asset) and the new ones (a `cosign` whose hash is not the pin; a tag list naming an older version; a release withdrawn after the tag list was read; a patch release that replaces the candidate; a bundle whose time differs before and after verification; a version in `skip`; a held version passed over and the next older one taken; a held version checked again without a download once the lists change; a pass that the launcher does not confirm, with `current` put back; nothing installed and the baseline taken first; an inherited `SIGSTORE_ROOT_FILE` or `TUF_ROOT` that does not reach `cosign`; API answers 403 and 429), and those the review of revision 5 adds (a certificate with another trigger; the tag lookup started inside a repository whose configuration rewrites the URL; every candidate-side failure leaving the installer at exit 0 with `last_attempt` written, and `selftest-codex` checking `current` before it reports; a failed candidate checked again from disk without a download; `skip` naming the installed version, with and without a kept install to go back to; the installed release withdrawn; one line in `installs.jsonl` per verification and per switch, and `make codex-prune` leaving the file alone). Then one real install on a machine of Cramer's, his to run. Gate |
@@ -3443,9 +3443,17 @@ has landed. Step 2.1's gate also settles the `CODEX_*` environment (3.4).
 
 **Next task for craft-engineer:** step 1.4 (7.2) is built and being amended
 after its review, and the Claude-side `//**/` follow-up of 3.5 is being
-built. The 1.4 branch owes one more line, `~/.local/share/codex` among the
-`read` extras of `envious-write` (A5), and `allow_login_shell` if N21 is
-answered as recommended. Next is 1.5 (7.3), whose PR carries the 1.2
+built. **Two lines are owed to step 1.4's files, and the reviewer has
+ruled on how they arrive** (re-review of revision 5): as a follow-up
+branch that goes through the gate itself, not as a condition on applying
+1.4.
+
+| Line | When |
+|---|---|
+| `"~/.local/share/codex" = "read"` among the extras of `envious-write` (A5) | On `main` no later than the merge that brings in 1.2 and 1.5, since that merge is what puts installs and the `current` link in that directory |
+| `allow_login_shell = false` | Only after Cramer answers N21, and only if he answers as recommended |
+
+Next is 1.5 (7.3), whose PR carries the 1.2
 branch, **once Cramer has answered N19**, which decides whether its
 argument check is the denylist or the allowlist of 6.3.1: the checker as a
 deployed file with `--binary` and three results, the launcher changes
@@ -3502,7 +3510,7 @@ what the design does until he answers.
 | N18 | **Build step 1.8 before Codex is used on the Mac for regulated repos**; until then keep the refusal. Its reason: the delay protects Linux only. On the Mac a cask version a few hours old is executed by the checker at the next apply, outside any sandbox | Step 1.8 stops being optional for a Mac that does regulated work, and becomes a condition on regulated use there (section 9), not on the merge of 1.5 |
 | N19 | **Yes to the allowlist launcher, decided before step 1.5 is built.** 1.5 already has to record each flag's arity and identify subcommands, and the allowlist is the only control on hidden flags under `latest` | Step 1.5 builds 6.3's allowlist variant in place of the denylist. The section is written for both and marked pending |
 | N20 | **No limit if N19 is yes. Otherwise hold at two minor versions past `SOURCE_READ`** | With the allowlist: nothing. With the denylist: one more `HELD` finding in the checker, "hidden items unread", when the binary is more than two minor versions past `SOURCE_READ` |
-| N21 | **`allow_login_shell = false`** | One line in the managed configuration, on the 1.4 branch or with 1.5 |
+| N21 | **`allow_login_shell = false`** | One line in the managed configuration, on a follow-up branch through the gate, only after Cramer has answered (the reviewer's ruling at the re-review; section 7, "Next task") |
 
 **Not open, whatever he answers (review of revision 5, B7): `latest` is not
 switched on with a denylist launcher and no limit on the distance from
@@ -3847,6 +3855,8 @@ extends = ":workspace"
 # "~/.local/state/codex-launch" = "read"
 # "~/.local/share/codex" = "read"     # A5: the installs and the `current` link.
 #                                       Not in the 1.4 files as read at 29e5d15.
+#                                       A follow-up branch through the gate, on
+#                                       main no later than the 1.2/1.5 merge.
 ```
 
 **`extends` and the deny tables, for step 1.4 to follow.** Each of the three
