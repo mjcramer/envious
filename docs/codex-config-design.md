@@ -99,7 +99,7 @@ says so.
 |---|---|
 | **Codex can update itself unattended, outside `check_for_update_on_startup`**: a default start launches a background server whose updater runs OpenAI's installer on a timer; a plain start attaches to a server already running, which keeps the configuration it started with. What 1.4 ships against it | 7.2, item 3a |
 | This is a second update channel beside the one this revision designs. It stays off, in four places, and the checker fails on any sign of it | 6.2; 7.3, check 21; risk 16 |
-| Launcher, at step 1.5: adds `--no-daemon`, refuses `agents`, refuses a `HOME` that is not the account's home, digests the daemon's settings file. Proposed by me: `--strict-config` on every start | 6.3 |
+| Launcher, at step 1.5: adds `--no-daemon`, refuses `agents`, refuses a `HOME` that is not the account's home, digests the daemon's settings file. `--strict-config` on every start was proposed by me and is not adopted (the review of revision 5) | 6.3 |
 | Codex ignores a configuration key it does not know, so a renamed key fails open. How the pre-switch check knows the managed keys still take effect, and what is left if `--strict-config` does not work as its help says: step 1.7 now waits on V31 | 7.3, checks 18 and 19; 7.4; risk 17 |
 | Run probes the review requires: a denied home path in each profile on each system; `mv .env x && cat x`; `env` with a sentinel from the login profile; the `read` extras with home as the workspace | 7.3, check 22; V35 to V38 |
 | `allow_login_shell` defaults to true: an open decision, conservative default `false` | N21 |
@@ -1824,16 +1824,23 @@ requirements; the fifth is my proposal and is marked.
    matches and the launcher refuses, which is the right answer to "a daemon
    ran": the next apply puts the file back and the checker looks for the
    daemon (7.3, check 21).
-5. **Proposed, mine, for the reviewer: every start also gets
-   `--strict-config`**, on the forms that take it, if V31 shows it does what
-   its help says. The review found that Codex ignores a key it does not
-   know. With this flag a managed key that a new version has renamed stops
-   the start, on every start, and not only at the moment the checker runs
-   (7.3, check 19). It is the cheapest way I can see to turn that silent
-   fail-open into a refusal. Its risk is the reverse: if Codex itself ever
-   writes a key into `config.toml` that the same version does not
-   recognise, Codex stops starting until the next apply rewrites the file.
-   Not adopted until V31 is answered.
+5. **Proposed by me and not adopted: `--strict-config` on every start.**
+   The first draft of this revision proposed it, to turn an ignored key
+   into a refusal at each start. The reviewer of revision 5 said no, for
+   three reasons, and I agree with each:
+   - **It adds nothing the record does not already give.** The probe
+     record is keyed to the binary and to the configuration, so check 19
+     runs again whenever either changes, and between two checks neither
+     has changed.
+   - **The launcher would have to know the subcommand.** The flag is
+     rejected as a root flag for `features`, `sandbox`, `mcp`, `plugin`,
+     `login` and others (7.3, check 19), so adding it blindly breaks those
+     and adding it selectively means parsing Codex's grammar in the
+     launcher.
+   - **It collides with A7.** One managed file serves machines on
+     different versions, and a key the older one is expected not to know
+     would stop every start there. The checker can take such a key out of
+     a temporary copy before it asks; the launcher starts the real thing.
 
 **The stronger alternative, not adopted here: pass only judged words (N19).**
 The launcher is a denylist: a word in no set passes. Following versions
@@ -2549,16 +2556,66 @@ design and is not quietly dropped.
     not recognized by this version of Codex": source, verbatim) in a form
     that reads the configuration and exits. **`HELD`** when it is rejected:
     a key the managed files set has been renamed or removed, and the
-    setting would otherwise stop applying without a sign. Keys do get
-    removed: four paths in 0.173.0 and one in 0.174.0 (observed: the
-    schemas). Two consequences to know. A ruling that adds a key the running
-    version does not know has to land with the version that knows it; if
-    that version stays held for another reason, the running one fails this
-    check and Codex does not start until the ruling is completed or
-    reverted. And going back to an older version with `hold` needs the keys
-    it does not know taken out in the same commit. Unverified: which
-    command form applies `--strict-config` without starting a session, and
-    whether an unknown key under `[features]` counts.
+    setting would otherwise stop applying with no sign but a start-up line.
+    Keys do get removed: four paths in 0.173.0 and one in 0.174.0
+    (observed: the schemas).
+
+    **What is known about strict mode** (the reviewer of revision 5, from
+    the source at `rust-v0.172.0`; not run): it exists, it works per
+    configuration layer, and it covers unknown feature keys and unknown
+    `tui` keys. As a root flag, `--strict-config` is accepted for a bare
+    start and for `exec`, `review`, `resume`, `fork`, `queue`, `archive`,
+    `unarchive`, `delete` and `doctor`, and rejected for `features`,
+    `sandbox`, `execpolicy`, `mcp`, `plugin`, `login`, `logout`,
+    `completion` and others. `features list` reads the loaded
+    configuration. So the forms V31 tries first are
+    `codex --strict-config doctor` and
+    `codex --strict-config archive <an id that does not exist>`: each
+    should load the configuration, reject or accept it, and exit without
+    starting a session.
+
+    **One managed configuration serves machines on different versions, so
+    the check tolerates, by name, keys the binary is too old or too new to
+    know** (review of revision 5, A7). The Mac's cask can be at 0.174 while
+    Linux runs 0.172, and both read the same rendered file. A ruling that
+    switches `daemon_updates` off writes `features.daemon_updates = false`,
+    which 0.172.0 does not know, and strict mode rejects unknown feature
+    keys: as first drafted, the ruling for the Mac would have stopped Codex
+    on Linux. The design:
+    - The launcher holds `MANAGED_KEY_VERSIONS`: for a managed key that not
+      every supported version knows, its exact path and the versions that
+      know it, `since` and, when a version has dropped it, `before`.
+      `{"features.daemon_updates": {"since": "0.173.0"}}`. A key not in the
+      table is expected in every version. No patterns, no table-wide
+      entries.
+    - For a binary of version V the checker computes the keys V is not
+      expected to know: those with `since` above V or `before` at or below
+      V. It copies the managed files into a temporary home with exactly
+      those keys taken out, runs the strict form there, and requires it to
+      **pass**. So every other managed key is still held to the binary: a
+      key that V should know and does not is `HELD` on a release being
+      checked and `FAIL` on `current`, as before.
+    - It then checks the tolerance is not wider than it claims: on the real
+      files the binary must report exactly as many ignored keys as were
+      taken out (the start-up warning's count, if V31 finds a form that
+      prints it without a session; failing that, the strict form on the
+      real files must fail when the set is not empty and pass when it is).
+    - V comes from the binary's own `--version`, and when the installer
+      calls the checker it must equal the version in the verified tag.
+    - The table is part of `surface_sha256`, and an entry is a line in the
+      floor file's "passes" half (6.2, rule 6): tolerating a key is a way
+      of letting a setting not apply, and the ruling's first line names it.
+    - What Cramer sees: on the older machine Codex prints "Codex is
+      ignoring 1 unrecognized configuration settings" at every start until
+      that machine catches up. `codex --launcher-status` says which keys
+      and why.
+    - Going back to an older version with `hold` no longer needs keys taken
+      out of the file: the table already says the older version does not
+      know them.
+
+    Unverified, all of it V31: that either form applies strict mode and
+    exits; the exit status; whether a profile file is covered; whether the
+    ignored-key count can be read without a session.
     **This check carries more weight since the review of step 1.4**, which
     found that without the flag no part of the configuration rejects an
     unknown key: a renamed key fails open, with only a start-up warning
@@ -2580,14 +2637,25 @@ design and is not quietly dropped.
       `analytics.enabled`, `feedback.enabled`, and `allow_login_shell` if
       N21 sets it. For these, `--strict-config` is the only automatic
       check. **If V31 fails, there is none**, and following releases with
-      those keys unwatched is not something I would ship: the fallback is to
-      validate the managed file against the `config-schema.json` of the
-      release being checked, which closes its tables to unknown keys at the
-      top level and in 112 of its 222 definitions at 0.172.0 (observed). That
-      file is a release asset with no signature, so it could only ever be
-      trusted to hold an upgrade, and a tampered one would quietly pass a
-      renamed key. That fallback returns to design and to review before it
-      is built.
+      those keys unwatched is not something I would ship. The fallbacks, in
+      the order the reviewer of revision 5 set:
+      1. **The start-up warning.** In normal mode the binary says how many
+         settings it is ignoring. The checker runs a form that prints it
+         and requires the count to equal the number of keys the table
+         expects this version not to know. It is the verified binary's own
+         word, which is why it comes first; it gives a count and no names,
+         so one key renamed while another is tolerated away could cancel
+         out, and the tolerated set is therefore removed before counting,
+         as above.
+      2. **The release's `config-schema.json`**, validated against the
+         managed file. It closes its tables to unknown keys at the top
+         level and in 112 of its 222 definitions at 0.172.0 (observed).
+         That file is a release asset with no signature, so it could only
+         ever be trusted to hold an upgrade, and a tampered one would
+         quietly pass a renamed key. Taking the schema from the source tree
+         at the verified tag has the same weakness: the tree is not what
+         was signed.
+      Either fallback returns to design and to review before it is built.
     The profile files (`solo.config.toml`) and the daemon's JSON settings
     are not `config.toml`. Whether the flag covers a profile file is part
     of V31; the JSON file is check 21.
@@ -2677,8 +2745,8 @@ with a path, `--launcher-status`, and the constants `JUDGED_THROUGH` and
 `SOURCE_READ` in place of the version constant revision 4 planned (6.3);
 `--no-daemon` added to every start that takes it, `agents` refused, a `HOME`
 that is not the account's home refused, and the daemon's settings file in
-the digest (the review of step 1.4; 6.3); `--strict-config` added too if
-V31 allows and the reviewer agrees (6.3, item 5); the wider
+the digest (the review of step 1.4; 6.3); `MANAGED_KEY_VERSIONS` and
+`JUDGED_HELP` (checks 19 and 1); the wider
 `default.rules` check (C7; N14). The `AGENTS.md` entry for the
 launcher on the 1.2 branch still lists only `cloud` among the refused
 subcommands and is corrected here.
@@ -2990,9 +3058,9 @@ row says otherwise. A different answer is the edit in the last column.
 17. **Codex ignores configuration keys it does not know** (7.2), with one
     start-up line that counts them and names none. Every managed setting is
     one rename away from its default. Mitigation: the
-    three kinds of check in 7.3, check 19, and `--strict-config` on every
-    start if V31 allows (6.3). If V31 fails this risk is open, and `latest`
-    waits on it.
+    three kinds of check in 7.3, check 19, which runs whenever the binary
+    or the configuration changes. If V31 fails this risk is open, and
+    `latest` waits on it.
 
 **Raised with the reviewer, and what is still open**
 
