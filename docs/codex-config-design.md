@@ -1302,7 +1302,14 @@ can only make the installer skip, wait or refuse:
   leaves the refusal in `last_attempt`, for `selftest-codex` to report
   after it has checked `current` (below; A6). No result is kept against the
   release, so the next check tries again. A network fault while cosign
-  fetches Sigstore's metadata looks the same and costs one failed apply.
+  fetches Sigstore's metadata looks the same to the installer, which has
+  only cosign's exit status and a message whose wording it should not
+  build on to tell them apart. It is recorded as `unverified`, the
+  integrity failure it might be, and not as `unreachable` (the table
+  below; R3). The installer has just reached GitHub in the same run when
+  it gets this far, so the case is a fault on Sigstore's side alone, and
+  with pinned key files (choice 2 above) cosign fetches no roots and the
+  case does not arise.
 - After a pass the installer reads the bundle again: `integratedTime` must be
   at least `min_age_days` ago, and the hash in the log entry must be the
   archive's. Then it unpacks, as built.
@@ -1448,10 +1455,32 @@ release it was not even running. So:
   the reason, the time). It exits non-zero only when it cannot write that
   state.
 - **`selftest-codex` runs next, always, and checks `current` first.** Then
-  it reads `last_attempt`, and if this apply's attempt ended in a refusal or
-  a failure it prints the line again and exits 1. The apply still ends in an
-  error for a release that failed; it ends there after `current` has been
-  checked and has its record.
+  it reads `last_attempt`, and if this apply's attempt ended in an
+  **integrity failure** it prints the line again and exits 1. The apply
+  still ends in an error for a release that failed; it ends there after
+  `current` has been checked and has its record.
+- **Which results end the apply in an error, and which do not**
+  (re-review of revision 5, R3). If every result did, every apply would
+  end in an error for as long as a release is merely waiting, and an error
+  that is always there stops being read. `last_attempt.result` is one of:
+
+  | Result | Meaning | `selftest-codex` exits 1 |
+  |---|---|---|
+  | `none`, `installed` | Nothing to do, or the switch was made | No |
+  | `unreachable` | No network, a timeout, HTTP 403, 429 or 5xx, from GitHub or while fetching `cosign` | No |
+  | `too-young`, `withdrawn`, `skipped` | Not old enough yet; gone, a draft, a prerelease or replaced by a patch release; on `skip` | No |
+  | `held` | The checker found only items nobody has judged (exit 3) | No |
+  | `unvouched` | `packages.cosign.verified_sha256` or a `signing` value is empty; as built, `verified_sha256` for the pin is empty | No |
+  | `unverified` | `cosign` did not exit 0: a refused signature, identity, trigger or bundle, or `cosign` unable to finish | **Yes** |
+  | `bad-tool` | The fetched `cosign` does not have the pinned hash | **Yes** |
+  | `bad-archive` | The archive's hash is not the one in the log entry or in the pin; the unpack refused an entry; a directory in the way without this archive's stamp | **Yes** |
+  | `failed` | The checker failed on the candidate (exit 1), or the launcher did not confirm the switch and `current` was put back | **Yes** |
+  | `bad-pin` | `packages.codex` or `packages.cosign` is malformed | **Yes** |
+
+  The five that do not are states a correct setup sits in for days; each
+  still prints its one line at every apply. The five that do mean
+  something was not what it claimed to be, or that this repo's own values
+  are wrong.
 - **Step 1.5 makes the same change to the installer as built**, whose
   refusals (a malformed pin, a directory in the way, a bad checksum, a
   hostile archive) exit 1 today. It is the one change 1.5 makes to the
@@ -2696,8 +2725,11 @@ switch (6.2, step 3).
   runs the same file with `--full`. **The after-script does two things, in
   this order** (review of revision 5, A6; 6.2): it runs the checker on
   `current`; then it reads the installer's `last_attempt` and, if this
-  apply's install attempt was refused or failed, prints that line and exits
-  1. Because chezmoi stops at the first failing script (ran), the installer
+  apply's install attempt ended in an integrity failure, prints that line
+  and exits 1. Integrity failures do; a release that is unreachable, too
+  young, withdrawn, held, or waiting on an unvouched `cosign` does not, or
+  every apply would end in an error (the table in 6.2; R3). Because chezmoi
+  stops at the first failing script (ran), the installer
   never exits non-zero over a candidate, so this script always runs. Until
   step 1.7 there is no `install.json`; step 1.5 has the as-built installer
   write the one field.
