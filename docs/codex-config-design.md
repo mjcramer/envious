@@ -985,7 +985,9 @@ release whose default is 1.
 the pin (N11). Homebrew checks the cask's SHA-256. The self-test
 additionally runs `codesign --verify --strict` and compares the Team ID with
 `packages.codex.macos_team_id` (V24; step 1.5 adds the key, which step 1.2 did
-not need). Reading the ID from the installed binary
+not need). An empty value fails the self-test (C8), so Codex does not start on
+a Mac until Cramer has pinned the ID, in a commit of his own (gate rule 2
+above). Reading the ID from the installed binary
 alone is trust on first use, so before it is pinned it is cross-checked against
 the Team ID on another OpenAI-signed app obtained separately. I did not find the
 ID in a primary source and have not written one here.
@@ -1198,7 +1200,9 @@ merge ahead of that pair or with it. The PR that carries 1.2 tells Cramer three
 things: the next apply on Linux runs `sudo apt install bubblewrap`; the
 installer prints one line on every apply while the pin is unverified; and on
 macOS `codex` will not start after the merge until the self-test has passed
-there (the way back is the rollback in 6.1).
+there, which needs `macos_team_id` pinned by him first (V24) and, under N11's
+assumed answer, a cask at the version the lists were read from (the way back
+is the rollback in 6.1).
 
 ### Phase 1: one safe agent, no `allow` rule at all
 
@@ -1344,8 +1348,18 @@ like a key. Gate.
   without a record. `selftest-codex` runs after it.
 - **Key.** It asks the deployed launcher, `codex --launcher-probe-key`, for the
   binary's path, the two hashes and the record's path, and never computes a
-  hash itself. Exit 126 there with no binary (Linux before the pin is
-  verified, a Mac without the cask): one `SKIP` line, exit 0.
+  hash itself. **The key query and every probe run with `CODEX_HOME` unset**,
+  so the record is for the home that was probed, `~/.codex` (C8). Another home
+  is never probed and never gets a record, so the launcher goes on refusing
+  it; if `CODEX_HOME` names one when the self-test starts, it says so in one
+  line.
+- **`SKIP` and `FAIL` (C8).** One `SKIP` line and exit 0 **only when the
+  binary is missing**, which the self-test establishes itself from the
+  launcher's `CODEX_BINARY` (Linux before the pin is verified, a Mac without
+  the cask). Exit 126 from the key query for any other reason, such as a
+  `config.toml` that does not parse, is a `FAIL`. So is a missing
+  `config.toml`, which the launcher would hash as an empty configuration
+  (6.3).
 - **How it runs Codex.** The real binary, by the path the launcher reported,
   in an environment the script builds (no `CODEX_*`, no `OPENAI_BASE_URL`).
   Never through the launcher, which would refuse, except where the launcher
@@ -1365,7 +1379,8 @@ like a key. Gate.
 **Checks carried from revision 3.** `codex` on `PATH` is the launcher, and the
 binary is the one it resolves. Linux: `bwrap` is `/usr/bin/bwrap` and can
 create a namespace; the AppArmor sysctl check (6.2). macOS: signature and Team
-ID (V24). The rule table through `codex execpolicy check`. Sandbox probes
+ID (V24); an empty `packages.codex.macos_team_id` is a `FAIL`, not a pass
+(C8). The rule table through `codex execpolicy check`. Sandbox probes
 under each permission profile in a temporary directory with decoys: a write
 outside fails, each class of denied read fails, an outbound connection fails,
 a write inside succeeds. If `codex sandbox` cannot select a named permission
