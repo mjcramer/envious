@@ -31,6 +31,7 @@ test:
 	@tests/nerd-font-test.py
 	@tests/agent-rules-test.py
 	@tests/agent-secrets-test.py
+	@tests/codex-config-test.py
 
 .PHONY: chez-delete-state
 chez-delete-state:
