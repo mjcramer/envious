@@ -1379,10 +1379,17 @@ managed files (3.8). `~/.codex` is 0700.
    `--local-provider` and `--worktree` to `UNJUDGED_FLAGS` (N13), and it
    judges `--cyber-access-program`, which stays refused if its effect cannot
    be established.
-2. **Subcommands.** `FAIL` on a subcommand nobody has judged. The launcher has
-   no list of the allowed ones, so 1.5 adds `KNOWN_SUBCOMMANDS`, unread at run
-   time like `KNOWN_FLAGS`, from the ruling in 6.3 plus `help` and
-   `execpolicy` (hidden; the self-test uses it).
+2. **Subcommands (C5).** An unruled subcommand is refused until someone rules
+   on it, as an unjudged flag is. 1.5 adds two sets to the launcher:
+   `KNOWN_SUBCOMMANDS`, unread at run time like `KNOWN_FLAGS`, holding only
+   what a review ruled may pass (the list in 6.3, plus `help` and the hidden
+   `execpolicy`, which the self-test uses); and `UNJUDGED_SUBCOMMANDS`,
+   refused by word like `REFUSED_SUBCOMMANDS`. **`KNOWN_SUBCOMMANDS` is not
+   seeded with the eight of 6.3.** Each of them goes to `REFUSED_SUBCOMMANDS`
+   or `UNJUDGED_SUBCOMMANDS` and leaves only by a ruling at the 1.5 gate
+   (N15). The self-test `FAIL`s on a subcommand help shows that is in none of
+   the three sets. Refusing more words by position costs the usual false
+   positive: a one-word prompt such as `delete` has to go after `--`.
 3. **Abbreviations and aliases.** Probe that the binary rejects an abbreviated
    long flag (`--dangerously-bypass`) and an abbreviated subcommand, and that
    the aliases help shows are exactly `yolo`, `not-so-yolo`,
@@ -1458,6 +1465,7 @@ version bump.**
 | `cli/src/main.rs` beyond its first 100,000 characters | An unread subcommand or flag |
 | `codex_tui`: the daemon attach, what triggers the update action, the name of `check_for_update_on_startup` | An unattended update, or a session attached to a server nobody checked. Step 1.4 closes this one, not 1.5 (7.2) |
 | The argument structs of every subcommand but `exec` | A flag of `review`, `resume`, `mcp` and the rest that nobody judged |
+| `agents`, `app`, `archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts`, `migrate-nfs-db` (C5) | They exist at the tag (source) and pass the launcher today (ran, six of the eight). The rulings in N15 are provisional until the 1.5 gate has them checked in the source; the argument structs of `app` and `migrate-*` are unread |
 | Everything hidden: `tcp-tunnel`, `git-credential`, `execpolicy`, `responses-api-proxy`, `app-server --remote-control` are the known ones | Help cannot show hidden items, so the help comparison cannot catch a new one. **Reading the source is a manual step** |
 | The values of `ApprovalModeCliArg` | `--ask-for-approval` is passed with any value |
 | Whether the app-server protocol lets a client override the sandbox | Moot while `app-server`, `exec-server` and `remote-control` are refused; `bin/codex-exec-server` is still installed, outside the launcher |
@@ -1546,6 +1554,7 @@ answer is the edit in the last column.
 | N11 (rev 4) | macOS runs the cask's version, which Homebrew moves; the launcher's lists and the source reading are for one version | The self-test fails when the binary's version is not the one the lists were read from (7.3, check 14). After a `brew upgrade`, Codex on the Mac refuses to start until the version-bump steps are done for that version. If the cask is already past 0.172.0, that is the state right after the merge | Rely on the help comparison alone on macOS and accept that hidden items are unread for that version; or install the held release on macOS as on Linux, a new installer path with its own review |
 | N12 (rev 4) | `HTTPS_PROXY`, `ALL_PROXY`, `SSL_CERT_FILE`, `RUST_LOG` in the environment Codex starts with | Refused: step 1.5 adds the four names to `REFUSED_ENVIRONMENT_NAMES`. A proxy or a certificate file puts the traffic in front of someone else, and trace-level logs could write prompts, possibly with PHI, to disk | If Queue's network needs a proxy or a private CA, he says so and those names pass; `RUST_LOG` could pass at `info` and above |
 | N13 (rev 4, from the review) | `--oss`, `--local-provider`, `--worktree` through the launcher | Refused, all three, in phase 1: step 1.5 moves them from `KNOWN_FLAGS` to `UNJUDGED_FLAGS`. The first two send requests to another provider; the third has Codex write `.git` itself and run somewhere the project check did not look (source for what the flags do). They pass today | He names the one he wants; it goes back to `KNOWN_FLAGS` with its reason, through the gate. `--worktree` would also need the project check to follow it |
+| N15 (rev 4, from the review) | The eight subcommands nobody ruled on: `agents`, `app`, `archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts`, `migrate-nfs-db`. All pass today | Refused until ruled (7.3, check 2). The reviewer's provisional rulings, which the 1.5 gate confirms against the source (all of this is source): refuse `app` (it "opens the app installer if missing"), `debug` (`debug app-server send-message-v2` is refused today only for the word `app-server`, and the hidden `debug clear-memories` deletes state), `migrate-nfs-db` and `migrate-rollouts`; refuse `agents` until the daemon question of 7.2 is answered; `archive`, `unarchive` and `delete` can pass once confirmed | He wants one of the refused ones: it is ruled on at the gate and moves to `KNOWN_SUBCOMMANDS` |
 
 ## 9. Risks, probes and the compliance checklist
 
