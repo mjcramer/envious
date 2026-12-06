@@ -1063,8 +1063,9 @@ a newer release name fails.
 **Is `hold` kept, and is hand verification? `hold` yes, hand verification of
 Codex no.** A pin is still needed: to go back to an earlier version when a
 new one misbehaves in a way no check sees, and to stay put on purpose.
-`latest` never goes backwards, so without `hold` there is no way back that
-survives the next apply. Verifying each version by hand is not kept, because
+`latest` never goes backwards on anything the network says, and only off a
+version named in `skip` (below), so without `hold` there is no way to choose
+a version and stay on it. Verifying each version by hand is not kept, because
 after step 1.7 it would be a second way to decide that an archive is
 authentic, with its own code path and tests, and it protects nothing the
 automatic check does not: both end in the same `cosign verify-blob` with the
@@ -1137,6 +1138,38 @@ So discovery uses no token and at most one API request per upgrade attempt:
    or 5xx: one line, exit 0, what is installed stays. No upgrade happens
    without this answer.
 5. **Download and verify** (below), then the pre-switch check (7.3).
+
+**When the version that is installed turns out to be bad** (review of
+revision 5, B5). Two cases, and they are treated differently because one
+is his reviewed word and the other is something the network said.
+
+- **`skip` names the installed version.** `skip` means "never run this
+  version", and it is a value in this repo that went through the gate, so
+  here, and only here, `latest` moves backwards. At the next apply the
+  installer takes the newest kept install that is not on `skip` and not
+  below the baseline, runs the pre-switch check on it, and repoints
+  `current` on a pass, with one line:
+  `[install codex] Codex 0.174.0 is on the skip list. Back on 0.172.0.`
+  If there is no such install, or it does not pass, `current` is left
+  alone, the checker fails on a `current` whose version is on `skip`, and
+  the launcher refuses to start it:
+  `[install codex] Codex 0.174.0 is on the skip list and there is no earlier install to go back to. Codex will not start until a newer release passes, or mode: hold names a version.`
+  No answer is better than a version he has said is wrong. Nothing is
+  deleted; the skipped install stays on disk until `make codex-prune`. On
+  macOS under the cask there is no kept install, so a skipped cask version
+  is the refusal.
+- **The installed release has been withdrawn upstream.** At each check the
+  installer looks at the installed version too: its tag missing from the
+  tag list, its signature bundle answering 404, or the API reporting it as
+  gone, a draft or a prerelease (one more request, when the allowance has
+  one). Any of them prints one line at every apply until it stops being
+  true:
+  `[install codex] Codex 0.172.0 is installed and OpenAI no longer publishes it (tag gone). It keeps running. To leave it, add it to skip.`
+  **It keeps running**, because this signal comes from the network and
+  nothing verifies it: whoever can make a release look withdrawn could
+  otherwise take Codex away or push it back a version. Acting on it is one
+  gated line in `skip`. A patch release over the installed version needs
+  no line of its own: it is the next candidate.
 
 **What is trusted, and from when.** Nothing the installer fetches is trusted
 for what gets installed until `cosign` has passed. Before that, fetched data
@@ -2771,6 +2804,10 @@ findings behind them are in 7.2; none has been run on a binary.
     `~/.codex` that chezmoi does not manage is a `FAIL` under checks 16 and
     7, as it already was. The checker names the file and removes nothing.
 
+24. **A version on `skip`** (review of revision 5, B5; from step 1.7): the
+    binary's version is in `packages.codex.skip`. `FAIL`, on `current` and
+    on a candidate alike, with the message of 6.2.
+
 **What does not hold an upgrade, on purpose: a new configuration key
 (N17).** The outline Cramer was given says a person is involved when a
 version has "a flag, subcommand, alias, approval value or config key nobody
@@ -3450,7 +3487,8 @@ packages:
                                # nothing older is ever installed
     min_age_days: 7            # counted from the signing time in the verified bundle
     check_interval_hours: 12   # how often an apply may look for a new release
-    skip: []                   # versions never to install, e.g. ["<x.y.z>"]
+    skip: []                   # versions never to run, e.g. ["<x.y.z>"]; naming the
+                               # installed one moves back to a kept install (6.2)
     signing:                   # Cramer's own commit only (6.2, rule 2)
       issuer: ""               # the OIDC issuer the certificate must carry
       identity: ""             # the workflow URL at the tag, with {version} where the version goes
