@@ -542,7 +542,11 @@ proposed here.
   `allow` on `git commit` could come back. The launcher refuses to start while
   that file holds an `allow` whose first token is `git`, `gh`, `crew`, an
   interpreter, a build tool or a command that runs another, or a rule it cannot
-  read, and names the line (6.3).
+  read, and names the line (6.3). That check lets an `allow` on `curl`, `cat`
+  or `ssh` through (ran), and those run unsandboxed too. So the self-test
+  fails on **any** `allow` in that file while phase 1 has none of its own
+  (7.3, check 16; C7), and whether the launcher refuses one at every start is
+  N14, assumed yes.
 - **Phase-1 commits run hooks.** Until `crew commit-here` exists (step 2.4), a
   `git commit` that Cramer approves for `solo` runs outside the sandbox, and so
   do the workspace's hooks, which the agent could have written or repointed.
@@ -1438,7 +1442,16 @@ managed files (3.8). `~/.codex` is 0700.
     the launcher's lists were read from.
 15. **`[projects]` entries (review, C1).** `FAIL` on any key but `trust_level`
     in a `[projects]` entry of `config.toml`.
-16. **The record is written last**, after the sandbox probes.
+16. **`default.rules` (review, C7).** `FAIL` on any `allow` in
+    `rules/default.rules` that is not on the list in 5.4, which is empty in
+    phase 1, and on any statement there that is not a plain `prefix_rule(...)`
+    call. Phase 1 is "no `allow` rule at all", yet an "always allow" answered
+    for `curl` or `cat` lands in that file, runs unsandboxed and passes the
+    launcher's check 6 (ran). This tightens what revision 3 accepted. Its
+    cost: one "always allow" in a session fails the next self-test, and Codex
+    then refuses to start until the line is deleted. Whether the launcher
+    also refuses at every start, before the next self-test, is N14.
+17. **The record is written last**, after the sandbox probes.
 
 **Launcher changes that come with 1.5,** in the same PR and through the gate:
 the judgement of `--cyber-access-program`; `--oss`, `--local-provider` and
@@ -1448,7 +1461,8 @@ hidden `login` flags in `REFUSED_FLAGS`, with a test each (C6);
 says (C5); the judged
 approval values; the remote-control file in the digest; the version the lists
 were read from, as a constant; `--no-daemon` if that is the daemon's answer
-(7.2); N9 and N12 if Cramer has answered them. The `AGENTS.md` entry for the
+(7.2); the wider `default.rules` check, unless Cramer answers N14 the other
+way (C7); N9 and N12 if he has answered them. The `AGENTS.md` entry for the
 launcher on the 1.2 branch still lists only `cloud` among the refused
 subcommands and is corrected here.
 
@@ -1558,6 +1572,7 @@ answer is the edit in the last column.
 | N11 (rev 4) | macOS runs the cask's version, which Homebrew moves; the launcher's lists and the source reading are for one version | The self-test fails when the binary's version is not the one the lists were read from (7.3, check 14). After a `brew upgrade`, Codex on the Mac refuses to start until the version-bump steps are done for that version. If the cask is already past 0.172.0, that is the state right after the merge | Rely on the help comparison alone on macOS and accept that hidden items are unread for that version; or install the held release on macOS as on Linux, a new installer path with its own review |
 | N12 (rev 4) | `HTTPS_PROXY`, `ALL_PROXY`, `SSL_CERT_FILE`, `RUST_LOG` in the environment Codex starts with | Refused: step 1.5 adds the four names to `REFUSED_ENVIRONMENT_NAMES`. A proxy or a certificate file puts the traffic in front of someone else, and trace-level logs could write prompts, possibly with PHI, to disk | If Queue's network needs a proxy or a private CA, he says so and those names pass; `RUST_LOG` could pass at `info` and above |
 | N13 (rev 4, from the review) | `--oss`, `--local-provider`, `--worktree` through the launcher | Refused, all three, in phase 1: step 1.5 moves them from `KNOWN_FLAGS` to `UNJUDGED_FLAGS`. The first two send requests to another provider; the third has Codex write `.git` itself and run somewhere the project check did not look (source for what the flags do). They pass today | He names the one he wants; it goes back to `KNOWN_FLAGS` with its reason, through the gate. `--worktree` would also need the project check to follow it |
+| N14 (rev 4, from the review) | Does the launcher refuse, at every start, any `allow` in `~/.codex/rules/default.rules` that is not on the 5.4 list? Today it refuses only the dangerous first words of 6.3; the self-test will fail on any (7.3, check 16) | Refuse: step 1.5 widens the launcher's check 6 to any `allow`, and to any statement that is not a plain `prefix_rule(...)` call. An "always allow" answered in the TUI then stops the next start, and the message names the line to delete. 1.2's tests that launch with an `allow` on `ls` change with it | Leave the launcher as built and rely on the self-test: an unlisted `allow` then runs unsandboxed until the next apply |
 | N15 (rev 4, from the review) | The eight subcommands nobody ruled on: `agents`, `app`, `archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts`, `migrate-nfs-db`. All pass today | Refused until ruled (7.3, check 2). The reviewer's provisional rulings, which the 1.5 gate confirms against the source (all of this is source): refuse `app` (it "opens the app installer if missing"), `debug` (`debug app-server send-message-v2` is refused today only for the word `app-server`, and the hidden `debug clear-memories` deletes state), `migrate-nfs-db` and `migrate-rollouts`; refuse `agents` until the daemon question of 7.2 is answered; `archive`, `unarchive` and `delete` can pass once confirmed | He wants one of the refused ones: it is ruled on at the gate and moves to `KNOWN_SUBCOMMANDS` |
 
 ## 9. Risks, probes and the compliance checklist
