@@ -23,7 +23,11 @@ The contract, as properties:
              denies to Claude, never another kind of rule. Nothing in the data
              can be a secret's value, a URL or a host
   valid      the rendered ~/.claude/settings.json is JSON, and its deny list
-             is sorted and without repeats, as it always was
+             is sorted and without repeats, as it always was. No deny opens
+             with `!`: in the gitignore syntax these rules use, that negates
+             the pattern, and a negated deny is a carve-out
+  refuses    a list that leaves Claude with no Read(...) deny fails the
+             render instead of producing a settings.json that does not parse
   derived    every entry for Claude is in permissions.deny in Claude's
              spelling, with each rule its `claude:` lists
   only       every Read(...) deny there comes from the list: one added to the
@@ -126,7 +130,7 @@ TEMPLATE_ACTIONS = [
 # Every bare word the partial's actions may use. All of them compute on the
 # data they are handed; none reads the OS, the environment, PATH, a file or a
 # command's output, so the partial renders the same everywhere.
-PARTIAL_WORDS = {"range", "if", "else", "end", "ne", "len", "pick", "fail", "printf", "toJson",
+PARTIAL_WORDS = {"range", "if", "else", "end", "ne", "not", "len", "pick", "fail", "printf", "toJson",
                  "has", "get", "default", "list", "hasKey", "append", "concat", "uniq", "sortAlpha"}
 
 # Machines the rendered file must not differ between.
@@ -350,6 +354,8 @@ def valid_problems(source):
         problems.append("permissions.deny is not sorted")
     if len(deny) != len(set(deny)):
         problems.append("permissions.deny repeats %s" % sorted({d for d in deny if deny.count(d) > 1}))
+    problems += ["%s negates its pattern: a deny must not carve anything out" % d
+                 for d in deny if "(!" in d]
     raw, _ = render(source)
     if not raw.endswith(b"}\n") or b"\r" in raw:
         problems.append("the rendered file does not end in one newline, or has a carriage return")
@@ -380,6 +386,20 @@ def only_problems(source):
         return [err]
     return ["%s is in permissions.deny and does not come from %s" % (r, DATA)
             for r in sorted(got - want)]
+
+
+def refuses_problems(source):
+    """The partial on lists that give Claude nothing: it must fail, and say why."""
+    problems = []
+    for what, data in (("an empty list", '(dict "home" list "workspace" list)'),
+                       ("a list kept to Codex",
+                        '(dict "home" (list (dict "path" "~/.x" "tools" (list "codex"))) "workspace" list)')):
+        p = chezmoi(source, "execute-template", '[{{ template "agent-secrets/claude-read-denies" %s }}]' % data)
+        if p.returncode == 0:
+            problems.append("the partial rendered %r for %s" % (p.stdout.decode("utf-8", "replace"), what))
+        elif b"no Read(...) deny" not in p.stderr:
+            problems.append("the partial failed for %s without saying why: %s" % (what, stderr_of(p)))
+    return problems
 
 
 def floor_problems(source):
@@ -619,6 +639,7 @@ def render_suite():
     report("valid     the rendered settings.json is JSON with a sorted deny list", valid_problems(REPO))
     report("derived   every entry for Claude is denied in Claude's spelling", derived_problems(REPO))
     report("only      every Read(...) deny comes from the list", only_problems(REPO))
+    report("refuses   a list with nothing for Claude fails the render", refuses_problems(REPO))
     with open(FLOOR, encoding="utf-8") as fh:
         floor = json.load(fh)
     report("floor     permissions.deny is the floor, all %d lines of it" % len(floor), floor_problems(REPO))
@@ -678,6 +699,13 @@ def bites_suite():
          [floor_problems, shaped_problems]),
         ("a Read deny added to the template by hand",
          rewrite(TEMPLATE, before_denies('      "Read(~/.by-hand)",\n')), [only_problems]),
+        # NotebookEdit sorts between the Edit and the Read rules, where this
+        # lands, so it is the negation and not the order that is objected to.
+        ("a negated deny in the template",
+         rewrite(TEMPLATE, before_denies('      "NotebookEdit(!~/.x)",\n')), [valid_problems]),
+        ("a partial that renders nothing for an empty list",
+         rewrite(PARTIAL, lambda t: t.replace("{{- if not $denies -}}", "{{- if false -}}", 1)),
+         [refuses_problems]),
         ("a deny from the floor deleted from the template",
          rewrite(TEMPLATE, without_line('"Bash(git push)"')), [floor_problems]),
         ("the crew records deny for the session's tree deleted",
@@ -723,7 +751,8 @@ def bites_suite():
          [plain_problems]),
     ]
     every = [shaped_problems, valid_problems, derived_problems, only_problems, floor_problems,
-             guards_problems, keeps_problems, portable_problems, plain_problems, sole_problems]
+             guards_problems, keeps_problems, portable_problems, plain_problems, sole_problems,
+             refuses_problems]
     untouched = stage(lambda root: None)
     report("bites     an untouched copy of the sources fares as the sources do",
            ["%s tells the copy from the sources" % check.__name__
@@ -747,7 +776,7 @@ try:
         bites_suite()
     else:
         skip("chezmoi not on PATH: the list cannot be read, so shaped, valid, derived, only, "
-             "floor, guards, keeps, portable, codex and bites were not checked")
+             "refuses, floor, guards, keeps, portable, codex and bites were not checked")
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 

@@ -4,10 +4,17 @@
        last. Called with .agent_secrets and nothing else, so the output cannot vary by
        machine.
 
-       A directory becomes Read(<dir>/**) only. Whether Claude's matcher also needs the
-       bare Read(<dir>) to cover the directory itself is not settled by its documentation;
-       if it does, this is the one place to add it (and expected_claude() in
-       tests/agent-secrets-test.py, which derives the same strings on its own).
+       A directory becomes Read(<dir>/**) only. Claude Code 2.1.337 strips a trailing /**
+       from a deny before compiling it, so Read(~/.ssh/**) covers the directory itself as
+       well as what is in it, and a bare Read(~/.ssh) beside it would be redundant. That
+       was read in its code during the security review of this file, not probed on a
+       running session, and the documentation does not promise it. If a later version
+       stops doing so, this is the one place to add the bare form (and expected_claude()
+       in tests/agent-secrets-test.py, which derives the same strings on its own).
+
+       No rule at all is a failure, not an empty block: the template has a comma on the
+       line before this one, so nothing here would be invalid JSON, and settings.json
+       that does not parse denies nothing.
 
        Change the derivation here and in that test together. */ -}}
 {{- $denies := list -}}
@@ -27,6 +34,9 @@
 {{-       $denies = concat $denies .claude -}}
 {{-     end -}}
 {{-   end -}}
+{{- end -}}
+{{- if not $denies -}}
+{{-   fail "agent-secrets: the list gives Claude no Read(...) deny at all" -}}
 {{- end -}}
 {{- range $i, $deny := $denies | uniq | sortAlpha -}}
 {{-   if $i }},{{ "\n" }}{{ end -}}
