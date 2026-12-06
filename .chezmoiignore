@@ -13,3 +13,13 @@ tests/**
 **/*.pyc
 
 .idea
+
+# Design and review documents are read in the repo, not deployed to ~/docs. They were
+# deployed until 2026-12-06, so the two copies already out there are taken away by
+# .chezmoiremove. chezmoi does not remove a target that is ignored, which is why those
+# two names are let back through here; `docs` itself is never a target, so a ~/docs with
+# other files in it is left alone. A new file under docs/ needs no line anywhere.
+# tests/codex-config-test.py checks all three.
+docs/**
+!docs/claude-tooling-review.md
+!docs/codex-config-design.md

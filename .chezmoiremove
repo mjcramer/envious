@@ -28,3 +28,9 @@
 # (.claude/agent-memory/<agent>/) is not chezmoi's and is left alone.
 .claude/agents/infra-engineer.md
 .claude/agents/hardware-engineer.md
+
+# docs/ stopped deploying on 2026-12-06 (.chezmoiignore). These are the two files that
+# had been deployed to ~/docs, named one by one: never the directory, which may hold
+# files that are not from this repo.
+docs/claude-tooling-review.md
+docs/codex-config-design.md
