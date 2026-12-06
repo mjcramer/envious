@@ -55,7 +55,10 @@ The contract, as properties:
              partial uses only the functions listed below, none of which can
              read the machine
   wired      the agent-team self-test re-runs when the list, the partial or
-             the settings template changes
+             the settings template changes, or when the list as this machine's
+             data differs, and it checks the deployed deny list against the
+             floor: a machine's own chezmoi config can replace the list where
+             this suite, which renders from the source alone, cannot see it
   codex      the same two directions for Codex's permission profiles: every
              entry for Codex is a "deny" in each profile, home paths in its
              filesystem table and globs under ":workspace_roots", and no
@@ -490,8 +493,15 @@ def plain_problems(source):
 
 def wired_problems(source):
     hashed = re.findall(r'\{\{ include "([^"]+)" \| sha256sum \}\}', read_text(os.path.join(source, SELFTEST)))
-    return ["%s is not hashed in %s, so a change to it would not re-run the self-test" % (w, SELFTEST)
-            for w in (TEMPLATE, PARTIAL, DATA) if w not in hashed]
+    text = read_text(os.path.join(source, SELFTEST))
+    problems = ["%s is not hashed in %s, so a change to it would not re-run the self-test" % (w, SELFTEST)
+                for w in (TEMPLATE, PARTIAL, DATA) if w not in hashed]
+    if "{{ .agent_secrets | toJson | sha256sum }}" not in text:
+        problems.append("%s does not hash .agent_secrets as rendered, so a machine's own override "
+                        "of the list would not re-run it" % SELFTEST)
+    if '{{ include "%s" -}}' % os.path.relpath(FLOOR, REPO) not in text:
+        problems.append("%s does not include the floor to check the deployed deny list against" % SELFTEST)
+    return problems
 
 
 # --------------------------------------------------------------------- codex
@@ -619,7 +629,7 @@ def codex_suite():
 
 def static_suite():
     report("plain     the settings template and the partial use only what is listed", plain_problems(REPO))
-    report("wired     the self-test hashes the list, the partial and the settings template",
+    report("wired     the self-test hashes the list, the partial and the template, and holds the floor",
            wired_problems(REPO))
     report("sole      agent_secrets is defined in %s and nowhere else" % DATA, sole_problems(REPO))
     if os.path.exists(os.path.join(REPO, "dot_claude", "settings.json")):
