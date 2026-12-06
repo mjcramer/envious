@@ -1,0 +1,48 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /* Deploys to ~/.codex/config.toml. Codex writes to that file too (a trust entry for
+       each project it is started in), so it cannot be a plain managed file. chezmoi runs
+       this with the file's present contents in .chezmoi.stdin, and what it renders
+       replaces the file:
+
+         the managed config (.chezmoitemplates/codex/config.toml), always, whole;
+         then, for each [projects] entry already there, its trust_level and nothing else,
+         and only when the value is one Codex 0.172.0 has ("trusted", "untrusted":
+         TrustLevel in codex-rs/protocol/src/config_types.rs).
+
+       Any other key of an entry is dropped, and so is an entry whose trust_level is
+       missing or unknown. The launcher's digest leaves the whole [projects] table out, so
+       a key planted in an entry (sandbox_mode, say) would change nothing it checks; this
+       is what removes one. Everything else in the old file goes: managed keys always win,
+       and a key Codex or a person added outside [projects] does not survive an apply.
+
+       A present file that is not TOML fails the render. chezmoi then stops at this file
+       and leaves it as it is; nothing is written over something this could not read.
+
+       The managed config is placed with includeTemplate: in a modify template chezmoi
+       2.74.1 does not define the partials of .chezmoitemplates/ for `template`.
+
+       tests/codex-config-test.py runs this on an empty, a normal and a hostile file. */ -}}
+{{- $current := dict -}}
+{{- if .chezmoi.stdin | trim -}}
+{{-   $current = fromToml .chezmoi.stdin -}}
+{{- end -}}
+{{- $kept := dict -}}
+{{- $projects := get $current "projects" -}}
+{{- if kindIs "map" $projects -}}
+{{-   range $path, $entry := $projects -}}
+{{-     if kindIs "map" $entry -}}
+{{-       $level := get $entry "trust_level" -}}
+{{-       if and (kindIs "string" $level) (has $level (list "trusted" "untrusted")) -}}
+{{-         $_ := set $kept $path (dict "trust_level" $level) -}}
+{{-       end -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{ includeTemplate "codex/config.toml" (dict
+    "os" .chezmoi.os
+    "keyring" (dig "codex" "keyring" false .)
+    "agent_secrets" .agent_secrets) }}
+{{- if $kept }}
+# Trust entries, written by Codex and carried over by chezmoi: trust_level only.
+{{ dict "projects" $kept | toToml | trim }}
+{{ end -}}
