@@ -17,8 +17,13 @@ for phase 1. Revision 3 applied those changes and was reviewed in turn
 (3486429): **APPROVE WITH CHANGES**, the three departures below accepted, and the
 conditions from that review are recorded at the steps they bind.
 Step 1.2 was reviewed at 100ad46 and again at f964dd9, **APPROVE WITH CHANGES**
-both times. 84e700b applies the one change the second review required; I have
-no review report for 84e700b itself. This revision has not been reviewed.
+both times. 84e700b applies the one change the second review required; it has
+had no whole-branch review, and gets one at the step-1.5 gate.
+Revision 4 was reviewed at 59f0ccd: **APPROVE WITH CHANGES**, with ten
+required changes, C1 to C10, which this text now carries. The reviewer's
+conditions on the order of work: step 1.3 can start; step 1.4 starts once C1
+to C4 are in this document; step 1.5 once C5 to C10 are; and this delta goes
+back to the reviewer first.
 
 ## What changed in revision 4
 
@@ -38,8 +43,28 @@ team's merge of the infrastructure and hardware specialists into
 | Phase 2: `crew` builds an environment with no `CODEX_*` in it; the launcher's prefix rule is not loosened | 3.4 |
 | The self-test is renamed so that it runs after the installer (chezmoi runs after-scripts in name order) | 6.1, 7.3 |
 | How one secret-list entry becomes each tool's deny spelling | 3.5 |
-| New open items: `mcp logout` (N9), which version to verify (N10), macOS and the version whose source was read (N11), proxy and log variables (N12); probes V26 to V28 | 8, 9 |
+| New open items: `mcp logout` (N9), which version to verify (N10), macOS and the version whose source was read (N11), proxy, certificate and log variables (N12); probes V26 to V28 | 8, 9 |
 | The Claude team is five specialists with one engineer; stale role names and "in progress" notes fixed | 4, 5.1, 5.7, 7 |
+
+**Review pass (same revision, after the review at 59f0ccd).** The probe-order
+change and the self-test's name were accepted as written. Applied:
+
+| Change | What | Where |
+|---|---|---|
+| C1 | The modify template copies only `trust_level` from a `[projects]` entry; the self-test fails on any other key there | 7.2, 7.3 check 15, 6.3 |
+| C2 | No review ruled on `KNOWN_FLAGS`; `--oss`, `--local-provider`, `--worktree` to be refused (N13); `oss_provider` absent from the managed files | 6.3, 7.2, 7.3 check 1 |
+| C3 | An update that can run unattended fails the 1.4 gate; the daemon question stated in full | 7.2, V27 |
+| C4 | Three over-claims about the launcher corrected: eight unruled subcommands pass, a missing `config.toml` is not refused, the `default.rules` check has gaps | 6.3 |
+| C5 | An unruled subcommand is refused until ruled; provisional rulings on the eight (N15) | 7.3 check 2, 7.4 |
+| C6 | Three hidden `login` flags to be refused | 6.3, 7.4 |
+| C7 | The self-test fails on any `allow` in `default.rules`; whether the launcher does too is N14 | 7.3 check 16, 3.9 |
+| C8 | The record is for the home that was probed; `SKIP` only for a missing binary; an empty `macos_team_id` fails | 7.3, 6.2 |
+| C9 | The provenance test restated with its limit, extended to `macos_team_id` and `signing.*`; two more gate triggers | 6.2, 7.1, 7 |
+| C10 | Hidden aliases are a source-reading item; N12's list completed; V27 needed at 1.4 and 1.5 | 7.3 checks 3 and 11, 8, 9 |
+
+Also folded in, each marked **(review, recommended)**: S1, S2, S4, S5, S6, S7,
+S8 and the first half of S3. Statements about Codex now carry the reviewer's
+evidence labels (section 7). New open decisions: N13, N14, N15.
 
 ## What changed in revision 3
 
@@ -437,6 +462,12 @@ when it derives from an entry or is listed in one. `tools:` narrows an entry to
 one tool, as above. Whether Claude's matcher treats `Read(~/.ssh/**)` as
 covering the directory itself is for step 1.3 to confirm against the entries
 that work today; if it does not, the derivation adds the bare path too.
+The test accepts a `claude:` value only in the shape `Read(...)`, so the field
+cannot carry any other kind of permission entry (review, recommended). Step
+1.3 also checks whether a Codex glob deny can be rooted at `~`: the globs
+apply under `:workspace_roots` only, so today a `.env` outside a workspace is
+readable. If it can, adding it changes the profiles and goes to the 1.4 gate
+(review, recommended).
 
 **Data at rest and egress.**
 
@@ -1074,8 +1105,8 @@ after `--`. Names are those of Codex 0.172.0.
 under `$CODEX_HOME`, so it is in the digest; safe only because step 1.5 fails
 on an unmanaged profile and on `sandbox_mode` in any layer); `-a`/
 `--ask-for-approval` with any value (no value turns the sandbox off, and with
-`never` an escalation fails back to the model; step 1.5 confirms no value
-approves on its own); `login`, with or without `--with-api-key` (how Codex
+`never` an escalation fails back to the model: the reviewer's reading, not
+run; step 1.5 confirms no value approves on its own); `login`, with or without `--with-api-key` (how Codex
 signs in is N1's question, not the launcher's; its three hidden flags in the
 table above are a different matter); `logout`, `exec`/`e`, `review`,
 `resume`, `fork`, `sandbox`, `doctor`, `completion`, `queue`; and the listing
@@ -1151,7 +1182,8 @@ failure itself (7.3).
 | The scripts a hook runs | Step 1.5: hooks off, or every script hashed (7.3) |
 | Plugin and marketplace state outside `config.toml` | Step 1.5: fail on any chezmoi does not manage (7.3) |
 | Wherever `enable-remote-control` keeps its setting | Step 1.5 finds it, asserts it is off and adds the file to the digest (7.3) |
-| Other directories under `$CODEX_HOME`: `agents/` (native subagents), `skills/`, `prompts/` | Step 1.5: fail on a file there that chezmoi does not manage. My addition, not the reviewer's |
+| Other directories under `$CODEX_HOME`: `agents/` (native subagents), `skills/`, `prompts/`; `AGENTS.override.md` | Step 1.5: fail on a file there that chezmoi does not manage (7.3, check 13) |
+| `/etc/codex` | Step 1.5: fail when it holds any file (7.3, check 7; review, recommended) |
 | `auth.json`, `sessions/`, `history.jsonl` | Nothing, on purpose: state, not configuration |
 
 Anything Codex itself writes into `config.toml` outside `[projects]` changes
@@ -1228,7 +1260,7 @@ with the hooks he would get committing himself.
 | 1.2 **built, not merged** (`agent/craft-engineer/codex-install-launcher`, 84e700b) | `bubblewrap`, the `cosign` pin, `packages.codex` in `hold` mode with `verified_sha256`, the install script, the launcher | `tests/codex-install-test.py`, synthetic releases on a local server, 369 checks passing at 84e700b. Installer: holds while unverified, installs, repeats, upgrades, refuses hostile archives, offline, the AppArmor advice (6.2). Launcher: probes, digest tracking, `bwrap`, flags, variables, project, rules (6.3). **Not built:** the `latest`-mode cases of revision 3 (bad signature, missing bundle, missing `cosign`, a release 3 days old, a prerelease, a replaced asset) wait for `latest`; the probe run and the record are step 1.5. Merges with 1.5 |
 | 1.3 | `agent-secrets.yaml`; the new paths on the Claude side; `Edit(**/.git/crew/**)` deny | 7.1. Gate |
 | 1.4 | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | 7.2. Gate |
-| 1.5 | Self-test script; the launcher changes it brings; the gate rules for the pins in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune` | 7.3 and 7.4. Gate. Merges with 1.2 |
+| 1.5 | Self-test script; the launcher changes it brings; the gate rules for the pins in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune` | 7.3 and 7.4. Gate, which is also the whole-branch code review of 1.2 that 84e700b has not had. Merges with 1.2 |
 | 1.6 | Probes on a logged-in machine, scratch repos, synthetic data: the regulated-use list and the phase-2 list (section 9); results appended here | Every probe answered. The R-list results go to `security-reviewer` before any regulated-repo use. A failure returns to design; V13's fallback returns to review. V16 passing fills `packages.codex.signing`; `latest` mode still has to be built before it can be switched on (6.2) |
 
 Sections 7.1 to 7.4 are the specification for steps 1.3 to 1.5. Items marked
@@ -1381,7 +1413,10 @@ like a key. Gate.
   module (its `main()` is guarded), never from a copy.
 - **Two tiers.** Checks that only read files or system state run on every
   apply. Checks that execute the Codex binary run when there is no pass record
-  for the current key, and always under `make codex-selftest`.
+  for the current key, and always under `make codex-selftest`. The key covers
+  the Codex binary and the configuration, not the sandbox underneath, so the
+  record also carries the hash of `/usr/bin/bwrap` and the kernel release, and
+  a change in either counts as no record (review, recommended).
 - **Result.** `OKAY`/`FAIL` lines. Any `FAIL`: remove the record for the
   current key and exit non-zero. All pass: ask the launcher for the key again;
   if it differs from the first answer, something wrote the configuration
@@ -1396,10 +1431,15 @@ ID (V24); an empty `packages.codex.macos_team_id` is a `FAIL`, not a pass
 (C8). The rule table through `codex execpolicy check`. Sandbox probes
 under each permission profile in a temporary directory with decoys: a write
 outside fails, each class of denied read fails, an outbound connection fails,
-a write inside succeeds. If `codex sandbox` cannot select a named permission
-profile in 0.172.0 (V4), that returns to design; the self-test never falls
-back to `--sandbox`. No trusted project has `.codex/`. `chezmoi verify` on the
-managed files (3.8). `~/.codex` is 0700.
+a write inside succeeds. The form to try is
+`codex sandbox --permission-profile <name> -- <cmd>` (source, from the parser's
+tests; review, recommended). If `codex sandbox` cannot select a named
+permission profile in 0.172.0 (V4), that returns to design; the self-test
+never falls back to `--sandbox`. No trusted project has `.codex/`.
+`chezmoi verify` on the managed files (3.8); whether it can run inside an
+apply script is not verified, and if it cannot, the check fails there or
+moves to `make codex-selftest`. It is never skipped (review). `~/.codex` is
+0700.
 
 **Checks the reviews of 1.2 require (review, unless marked).**
 
@@ -1439,17 +1479,25 @@ managed files (3.8). `~/.codex` is 0700.
    `-h` and `-V`.
 5. **`--` (design).** The launcher stops reading at a bare `--`. `FAIL` if the
    binary accepts `--` as the value of any value-taking flag in `KNOWN_FLAGS`
-   (V28), because the flags after it would then reach Codex unread.
+   (V28), because the flags after it would then reach Codex unread. The probe
+   also covers the short forms and the flags of the subcommands let through
+   (review, recommended). What is known: the launcher does pass
+   `--model -- --sandbox danger-full-access` (ran); no `allow_hyphen_values`
+   was found in the files read (source); and clap is believed to end option
+   parsing at `--` unless the waiting option sets that attribute (inferred,
+   not run). So the probe stays.
 6. **Approval values.** Enumerate the values of `--ask-for-approval`
    (`ApprovalModeCliArg`) and `FAIL` on any that approves on its own. 1.5
    reads the enum at the pinned tag, records the judged values in the
    launcher, and the self-test fails on a value help shows that is not among
-   them.
+   them. At the tag the enum has two values, `on-request` and `never`
+   (source; review, recommended): those are the ones to confirm and record.
 7. **Configuration layers.** `FAIL` on any `*.config.toml`, any other
    top-level `*.toml` and any `hooks.*` under `$CODEX_HOME` that chezmoi does
    not manage, and on `sandbox_mode` in any layer: `config.toml`, a
-   `[profiles.*]` table inside it, each profile file, and `/etc/codex` if it
-   exists.
+   `[profiles.*]` table inside it and each profile file. `FAIL` when
+   `/etc/codex` holds any file at all: D8 is deferred, so nothing is expected
+   there (review, recommended).
 8. **Plugins.** `FAIL` on any installed plugin or marketplace chezmoi does not
    manage; phase 1 manages none. [S1] puts them in `[plugins]` and
    `[marketplaces]`; 1.5 finds where 0.172.0 keeps the installed files.
@@ -1471,7 +1519,11 @@ managed files (3.8). `~/.codex` is 0700.
     says a shell command there is unsupported); that is the current docs, not
     0.172.0's source.
 13. **Other directories (design).** `FAIL` on a file under `$CODEX_HOME/agents`,
-    `skills` or `prompts` that chezmoi does not manage (6.3).
+    `skills` or `prompts` that chezmoi does not manage (6.3), and on an
+    `AGENTS.override.md` it does not manage (review, recommended). The
+    stronger form the review suggests, failing on anything under `$CODEX_HOME`
+    that is neither managed nor a named state path, needs the list of what
+    Codex writes there, which V26 has to produce first.
 14. **Version (design; N11).** `FAIL` when the binary's version is not the one
     the launcher's lists were read from.
 15. **`[projects]` entries (review, C1).** `FAIL` on any key but `trust_level`
@@ -1519,20 +1571,27 @@ version bump.**
 | The argument structs of every subcommand but `exec` | A flag of `review`, `resume`, `mcp` and the rest that nobody judged |
 | `agents`, `app`, `archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts`, `migrate-nfs-db` (C5) | They exist at the tag (source) and pass the launcher today (ran, six of the eight). The rulings in N15 are provisional until the 1.5 gate has them checked in the source; the argument structs of `app` and `migrate-*` are unread |
 | Everything hidden. The known ones: `tcp-tunnel`, `git-credential`, `execpolicy`, `responses-api-proxy`, `app-server --remote-control`; and, found in the review of this revision (source), `login --experimental_issuer`, `login --experimental_client-id`, `login --api-key` (C6) and `debug clear-memories` | Help cannot show hidden items, so the help comparison cannot catch a new one. **Reading the source is a manual step.** That three more turned up on a second reading says the first was not complete |
-| The values of `ApprovalModeCliArg` | `--ask-for-approval` is passed with any value |
+| The values of `ApprovalModeCliArg` | `--ask-for-approval` is passed with any value. Two values at the tag, `on-request` and `never` (source); not seen verbatim, and no binary was run |
 | Whether the app-server protocol lets a client override the sandbox | Moot while `app-server`, `exec-server` and `remote-control` are refused; `bin/codex-exec-server` is still installed, outside the launcher |
 | What `update` and `remote-control` actually do | The reviewer went by their doc comments |
-| The verbs under `plugin` (`add`, `remove`, `upgrade`) | From the engineer's reading of `plugin_cmd.rs` and `marketplace_cmd.rs` in 84e700b, which no review I have covers; the review's ruling said "install and marketplace commands" |
+| The verbs under `plugin marketplace` | The verbs under `plugin` are `add`, `list`, `marketplace` and `remove` (source), which matches the launcher (review, recommended). `marketplace_cmd.rs` is still unread, so `upgrade` and the marketplace verbs rest on the engineer's reading |
+| The config-override struct; the argument structs of `doctor`, `queue` and `sandbox uninstall`; which environment variables the binary reads | Unread. The `-c` allowlist, the subcommands let through and `REFUSED_ENVIRONMENT_*` each lean on one of them |
 
-Two limits of the reviews themselves, not of Codex: `gitleaks` was not run on
-the 1.2 diff (there is no pinned `gitleaks` until step 3.4; the reviewer
-searched the diff for secret patterns instead), and the reviewer did not
-re-run the test suite.
+Limits of the reviews themselves, not of Codex:
 
-**Source read so far** for 0.172.0 (tag `rust-v0.172.0`, under `codex-rs/`):
-`utils/cli/src/shared_options.rs`, `tui/src/cli.rs`, `exec/src/cli.rs`, the
-first 100,000 characters of `cli/src/main.rs` by the reviewer; the launcher's
-comments also cite `mcp_cmd.rs`, `plugin_cmd.rs` and `marketplace_cmd.rs`. The
+- **84e700b has not had a whole-branch review.** The review of this revision
+  read its launcher in full and the installer's main flow, not `unpack()` or
+  the tests, and says so. That review happens at the 1.5 gate, with 1.5.
+- `gitleaks` was not run on the 1.2 diff or on this document (there is no
+  pinned `gitleaks` until step 3.4; the reviewer searched for secret patterns
+  instead).
+- No reviewer re-ran the 1.2 test suite. I ran it at 84e700b: 369 checks pass.
+
+**Source read so far** for 0.172.0 (tag `rust-v0.172.0`, under `codex-rs/`),
+all of it through a summarising fetch: `utils/cli/src/shared_options.rs`,
+`tui/src/cli.rs`, `exec/src/cli.rs`, `mcp_cmd.rs`, the plugin verbs, and the
+first 100,000 characters of `cli/src/main.rs`, by the reviewer, twice. The
+launcher's comments also cite `plugin_cmd.rs` and `marketplace_cmd.rs`. The
 self-test records the list in the probe record.
 
 **A version bump** is a change to `packages.codex.version` or its hashes, or
@@ -1541,8 +1600,11 @@ on macOS a new cask version (N11). It takes, in order:
 1. The change to the pin, through the gate (6.2).
 2. Cramer's `cosign` verification of the new archive, and `verified_sha256`
    in a commit of his own.
-3. The source files above read again at the new tag; the launcher's sets and
-   the version they name updated; that launcher change through the gate.
+3. The source files above read again at the new tag, with a search for
+   `allow_hyphen_values`, `trailing_var_arg` and `last = true`, each of which
+   changes what a bare `--` means (review, recommended), and for hidden flags,
+   subcommands and aliases; the launcher's sets and the version they name
+   updated; that launcher change through the gate.
 4. A self-test pass on the new binary, which writes the record.
 
 ### Phase 2: `crew`'s privileged core, then the engineer
@@ -1575,10 +1637,10 @@ has landed. Step 2.1's gate also settles the `CODEX_*` environment (3.4).
 (`network.domains` [S9], its own review); `git lfs push` in `crew push`;
 `/etc/codex/requirements.toml` (D8); `crew` as an MCP server (M4).
 
-**Next task for craft-engineer:** step 1.3 (7.1), then 1.4 (7.2), then 1.5
-(7.3), whose PR carries the 1.2 branch. This revision goes to
-`security-reviewer` before 1.4 starts. A real version is held only after
-Cramer's `cosign` verification (V16).
+**Next task for craft-engineer:** step 1.3 (7.1), which can start now. Then
+1.4 (7.2) and 1.5 (7.3), whose PR carries the 1.2 branch; both wait for the
+reviewer to pass the review-pass delta of this document. A real version is
+held only after Cramer's `cosign` verification (V16).
 
 ## 8. Decisions
 
@@ -1601,7 +1663,7 @@ answer is the edit in the last column.
 | N6 | `docs/` deploying to `~/docs` | `docs` added to `.chezmoiignore`; the files already deployed are named one by one in `.chezmoiremove`, never the directory, which may hold his own files (step 1.4) | Drop both |
 | N7 (new) | Web search inside Codex | Off | `web_search = "cached"` once V22 passes |
 | N8 (new) | Which GitHub owners `crew push` may push to | The list starts empty, so `crew push` refuses until he names them (his user, the work organisation). Owners are matched exactly, case-insensitively. The list lives in the read-only `~/.config/crew/config.toml` | Chezmoi data that renders that file |
-| N9 (rev 4) | `codex mcp logout <name>` through the launcher | **Not at the conservative position:** as built it passes. It removes a stored MCP credential and adds nothing, and the reviews ruled only on `mcp add`, `remove` and `login`. The stricter answer is to refuse it, since phase 1 manages no MCP server. The built behaviour stands until he answers | One word in `REFUSED_VERBS` and one test line, through the gate |
+| N9 (rev 4) | `codex mcp logout <name>` through the launcher | **Not at the conservative position:** as built it passes. It only deletes stored MCP tokens (source), and the reviews of 1.2 ruled only on `mcp add`, `remove` and `login`. The stricter answer is to refuse it, since phase 1 manages no MCP server; the reviewer of this revision would refuse it and rates it Low, not a condition. The built behaviour stands until he answers | One word in `REFUSED_VERBS` and one test line, through the gate |
 | N10 (rev 4) | Which Codex version he verifies and holds | 0.172.0: it is the pin, the launcher's lists were read from its source, and it was the newest stable release at least 7 days old on 2026-12-05. Nothing installs on Linux until he has verified one | Another version is a version bump (7.4) |
 | N11 (rev 4) | macOS runs the cask's version, which Homebrew moves; the launcher's lists and the source reading are for one version | The self-test fails when the binary's version is not the one the lists were read from (7.3, check 14). After a `brew upgrade`, Codex on the Mac refuses to start until the version-bump steps are done for that version. If the cask is already past 0.172.0, that is the state right after the merge | Rely on the help comparison alone on macOS and accept that hidden items are unread for that version; or install the held release on macOS as on Linux, a new installer path with its own review |
 | N12 (rev 4) | Proxy, certificate and log variables in the environment Codex starts with: `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and their lowercase forms, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `RUST_LOG` (the list as the review completed it, C10) | Refused: step 1.5 adds these names to `REFUSED_ENVIRONMENT_NAMES`. A proxy or a certificate file puts the traffic in front of someone else, and trace-level logs could write prompts, possibly with PHI, to disk | If Queue's network needs a proxy or a private CA, he says so and those names pass; `RUST_LOG` could pass at `info` and above |
@@ -1643,8 +1705,11 @@ answer is the edit in the last column.
 
 **Raised with the reviewer, and what is still open**
 
-- Everything marked **(design)** in 7.1 to 7.3, the change of probe order in
-  6.2 and N9 to N12 are new in revision 4 and have not been reviewed.
+- Revision 4 was reviewed at 59f0ccd. Accepted as written: the change of
+  probe order for `hold` (6.2), the self-test's name, the derivation table of
+  3.5, and N9 to N12 as open items. Required: C1 to C10, applied in the
+  review pass listed at the top. **The text of that pass has not been seen
+  by the reviewer yet**, and N13 to N15 are Cramer's to answer.
 
 - The `pushInsteadOf` conflict (3.4, point 3): accepted, with the URL-parsing,
   owner-matching and host-key conditions now in 3.4.
@@ -1665,7 +1730,7 @@ repo, **P2** phase 2, **P3** phase 3.
 | V1 | Does `forbidden` stop a command that needs neither network nor `.git` (`gh auth token`)? If not, the token is protected only by the deny entry and V19 | R |
 | V2 | Does a `prompt` rule always reach the user under `on-request`? | R |
 | V3 | An unparseable script hiding a forbidden command: does it stop at the sandbox? | R |
-| V4 | Permission-profile `deny`: enforced for shell reads and `apply_patch`, Linux and macOS? The `codex sandbox` syntax for a named profile | R |
+| V4 | Permission-profile `deny`: enforced for shell reads and `apply_patch`, Linux and macOS? The `codex sandbox` syntax for a named profile; the candidate is `codex sandbox --permission-profile <name> -- <cmd>` (source, from the parser's tests) | R |
 | V5 | Retired: no rule allows `git commit` any more | - |
 | V6 | Linux sandbox cannot start: refuse, or run unsandboxed? | R |
 | V7 | A new workspace path: trust prompt, or a block under `exec`? What is written to `config.toml`? **Does an untrusted directory's `.codex/config.toml`, rules or hooks load? Is trust keyed by path or by repository?** | R |
