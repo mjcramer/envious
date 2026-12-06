@@ -1047,6 +1047,7 @@ after `--`. Names are those of Codex 0.172.0.
 | `REFUSED_FLAGS` | Sandbox and profile: `--sandbox`, `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--approve-for-me`, `--not-so-yolo`, `--full-auto`, `--add-dir`. Managed config, rules, hook trust: `--ignore-user-config`, `--ignore-rules`, `--dangerously-bypass-hook-trust`, `--trust`, `--enable`, `--disable`. Where the session or a search goes: `--remote`, `--remote-auth-token-env`, `--remote-control`, `--search` | The token up to its first `=` |
 | (short form) | `-s <mode>`, `-s<mode>`, `-s=<mode>` | Any token beginning `-s` that is not a long flag |
 | `UNJUDGED_FLAGS` | `--cyber-access-program`: its effect is undocumented | As `REFUSED_FLAGS`, until step 1.5 judges it |
+| **Not refused yet**; step 1.5 adds them to `REFUSED_FLAGS` (C6) | Three hidden flags of `login`: `--experimental_issuer <URL>` and `--experimental_client-id`, which redirect sign-in, and the deprecated `--api-key [VALUE]`, which puts a key on the command line (source; the spellings are confirmed in the source before they are added). All three pass today (ran) | As `REFUSED_FLAGS` |
 | `REFUSED_SUBCOMMANDS` | `cloud`, `cloud-tasks`, `update`, `app-server`, `remote-control`, `tcp-tunnel`, `exec-server`, `responses-api-proxy`, `apply`, `a`, `git-credential` | The whole word |
 | `REFUSED_VERBS` | After `features`: `enable`, `disable`. After `mcp`: `add`, `remove`, `login`. After `plugin`: `add`, `remove`, `upgrade`, which also covers `plugin marketplace add`, `upgrade`, `remove` | The second word anywhere after the first; a flag may sit between them. `list` and `get` pass |
 | `ALLOWED_CONFIG_KEY` | Every `-c`/`--config` override whose key is not `model`, `model_reasoning_effort`, `model_reasoning_summary` or `tui.<name>` (any depth). A key with no `=`, a quoted key and an empty one are refused | Spellings `-c k=v`, `-ck=v`, `-c=k=v`, `--config k=v`, `--config=k=v`. The key is trimmed, split at the first `=` and matched whole |
@@ -1058,7 +1059,8 @@ on an unmanaged profile and on `sandbox_mode` in any layer); `-a`/
 `--ask-for-approval` with any value (no value turns the sandbox off, and with
 `never` an escalation fails back to the model; step 1.5 confirms no value
 approves on its own); `login`, with or without `--with-api-key` (how Codex
-signs in is N1's question, not the launcher's); `logout`, `exec`/`e`, `review`,
+signs in is N1's question, not the launcher's; its three hidden flags in the
+table above are a different matter); `logout`, `exec`/`e`, `review`,
 `resume`, `fork`, `sandbox`, `doctor`, `completion`, `queue`; and the listing
 forms `features list`, `mcp list`, `mcp get`, `plugin list`,
 `plugin marketplace list`.
@@ -1440,8 +1442,10 @@ managed files (3.8). `~/.codex` is 0700.
 
 **Launcher changes that come with 1.5,** in the same PR and through the gate:
 the judgement of `--cyber-access-program`; `--oss`, `--local-provider` and
-`--worktree` moved to `UNJUDGED_FLAGS`, with a test per flag (C2);
-`KNOWN_SUBCOMMANDS`; the judged
+`--worktree` moved to `UNJUDGED_FLAGS`, with a test per flag (C2); the three
+hidden `login` flags in `REFUSED_FLAGS`, with a test each (C6);
+`KNOWN_SUBCOMMANDS` and `UNJUDGED_SUBCOMMANDS`, with the eight placed as N15
+says (C5); the judged
 approval values; the remote-control file in the digest; the version the lists
 were read from, as a constant; `--no-daemon` if that is the daemon's answer
 (7.2); N9 and N12 if Cramer has answered them. The `AGENTS.md` entry for the
@@ -1466,7 +1470,7 @@ version bump.**
 | `codex_tui`: the daemon attach, what triggers the update action, the name of `check_for_update_on_startup` | An unattended update, or a session attached to a server nobody checked. Step 1.4 closes this one, not 1.5 (7.2) |
 | The argument structs of every subcommand but `exec` | A flag of `review`, `resume`, `mcp` and the rest that nobody judged |
 | `agents`, `app`, `archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts`, `migrate-nfs-db` (C5) | They exist at the tag (source) and pass the launcher today (ran, six of the eight). The rulings in N15 are provisional until the 1.5 gate has them checked in the source; the argument structs of `app` and `migrate-*` are unread |
-| Everything hidden: `tcp-tunnel`, `git-credential`, `execpolicy`, `responses-api-proxy`, `app-server --remote-control` are the known ones | Help cannot show hidden items, so the help comparison cannot catch a new one. **Reading the source is a manual step** |
+| Everything hidden. The known ones: `tcp-tunnel`, `git-credential`, `execpolicy`, `responses-api-proxy`, `app-server --remote-control`; and, found in the review of this revision (source), `login --experimental_issuer`, `login --experimental_client-id`, `login --api-key` (C6) and `debug clear-memories` | Help cannot show hidden items, so the help comparison cannot catch a new one. **Reading the source is a manual step.** That three more turned up on a second reading says the first was not complete |
 | The values of `ApprovalModeCliArg` | `--ask-for-approval` is passed with any value |
 | Whether the app-server protocol lets a client override the sandbox | Moot while `app-server`, `exec-server` and `remote-control` are refused; `bin/codex-exec-server` is still installed, outside the launcher |
 | What `update` and `remote-control` actually do | The reviewer went by their doc comments |
