@@ -198,6 +198,7 @@
       "Bash(rm ~/.claude/*)",
       "Bash(terraform destroy *)",
       "Bash(tofu destroy *)",
+      "Edit(**/.git/crew/**)",
       "Edit(./.env)",
       "Edit(./.env.*)",
       "Edit(~/.claude/*.sh)",
@@ -210,21 +211,8 @@
       "Edit(~/.claude/reference/**)",
       "Edit(~/.claude/settings.json)",
       "Edit(~/.claude/settings.local.json)",
-      "Read(**/*.key)",
-      "Read(**/*.pem)",
-      "Read(**/.env)",
-      "Read(**/.env.*)",
-      "Read(**/.mise.local.toml)",
-      "Read(**/.ssh/**)",
-      "Read(**/id_ed25519*)",
-      "Read(**/id_rsa*)",
-      "Read(./.env)",
-      "Read(./.env.*)",
-      "Read(//**/*mise*.local.toml)",
-      "Read(//**/.mise/**/*.local.toml)",
-      "Read(//**/mise/**/*.local.toml)",
-      "Read(~/.aws/credentials)",
-      "Read(~/.kube/config)"
+{{- /* The Read(...) denies come from .chezmoidata/agent-secrets.yaml. Add a secret path there, not here. */}}
+{{ template "agent-secrets/claude-read-denies" .agent_secrets }}
     ]
   },
   "hooks": {

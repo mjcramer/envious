@@ -1,0 +1,34 @@
+{{- /* Claude's spelling of the shared secrets list (.chezmoidata/agent-secrets.yaml):
+       the Read(...) rules of permissions.deny in ~/.claude/settings.json, as JSON array
+       elements, sorted, six spaces in, comma between, no comma and no newline after the
+       last. Called with .agent_secrets and nothing else, so the output cannot vary by
+       machine.
+
+       A directory becomes Read(<dir>/**) only. Whether Claude's matcher also needs the
+       bare Read(<dir>) to cover the directory itself is not settled by its documentation;
+       if it does, this is the one place to add it (and expected_claude() in
+       tests/agent-secrets-test.py, which derives the same strings on its own).
+
+       Change the derivation here and in that test together. */ -}}
+{{- $denies := list -}}
+{{- range concat .home .workspace -}}
+{{-   if ne (len (pick . "path" "glob")) 1 -}}
+{{-     fail (printf "agent-secrets: an entry needs exactly one of path and glob, got %s" (toJson .)) -}}
+{{-   end -}}
+{{-   if has "claude" (get . "tools" | default (list "claude" "codex")) -}}
+{{-     if hasKey . "glob" -}}
+{{-       $denies = append $denies (printf "Read(%s)" .glob) -}}
+{{-     else if get . "dir" -}}
+{{-       $denies = append $denies (printf "Read(%s/**)" .path) -}}
+{{-     else -}}
+{{-       $denies = append $denies (printf "Read(%s)" .path) -}}
+{{-     end -}}
+{{-     if hasKey . "claude" -}}
+{{-       $denies = concat $denies .claude -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- range $i, $deny := $denies | uniq | sortAlpha -}}
+{{-   if $i }},{{ "\n" }}{{ end -}}
+{{    "      " }}{{ $deny | toJson }}
+{{- end -}}
