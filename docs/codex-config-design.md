@@ -1983,8 +1983,9 @@ wrote:
   are what cover that gap.
 - `~/.codex/solo.config.toml`, `~/.codex/rules/envious.rules`,
   `~/.codex/AGENTS.md`.
-- **`~/.codex/app-server-daemon/settings.json`** (added by the review of step
-  1.4): the background server's own settings, with
+- **`~/.codex/app-server-daemon/settings.json`** (added by the engineer on
+  step 1.4; its review required keeping it): the background server's own
+  settings, with
   `updater.autoUpdateEnabled` and `remoteControlEnabled` both false. It is
   JSON, not part of `config.toml`, and a missing file means the updater is
   enabled (review of 1.4; source). It enters the launcher's digest, and the
@@ -2056,10 +2057,12 @@ wrote:
    - **A plain start attaches to any daemon already answering on the default
      socket**, unless the start is one of the excluded forms: `--no-daemon`,
      `--profile`, `--oss`, `--strict-config`. **That daemon keeps the
-     configuration it was started with.** So the launcher can check the
-     files, find them as managed, and start a session that is served by a
-     process running an older or a different configuration: the digest is
-     defeated.
+     configuration it was started with: this is the engineer's claim, and
+     the review lists it as not verified.** If it holds, the launcher can
+     check the files, find them as managed, and start a session that is
+     served by a process running an older or a different configuration, and
+     the digest is defeated. The design treats it as true, since
+     `--no-daemon` costs nothing if it is not.
    - **What 1.4 ships against it:** `features.daemon_auto_start = false` in
      the managed configuration, and the managed settings file above with
      `updater.autoUpdateEnabled: false` and `remoteControlEnabled: false`.
@@ -2117,7 +2120,7 @@ at `rust-v0.172.0`, nothing run on a binary.
 | **`shell_environment_policy`: `inherit = "all"` with `include_only`, and `ignore_default_excludes = false`.** The appendix A draft had `inherit = "core"`, which keeps eleven names before `include_only` is read, so the kept list could not have been delivered | Appendix A corrected. What a command really sees is a run probe, with a sentinel exported from the login profile (V37) |
 | **`allow_login_shell` defaults to true** (review; and observed: the 0.172.0 `config-schema.json`, "omitting `login` defaults to using a login shell"). A login shell runs his profile files again, inside the agent's command | An open decision with the conservative default, `false` (N21). The 1.4 files as I read them at 29e5d15 do not set it |
 | **`commit_attribution` is not a key at 0.172.0** (review; and observed: absent from the 0.172.0 `config-schema.json`) | Removed from appendix A. V11 is answered. "No AI attribution" on the Codex side rests on the written rule, and from phase 2 on `crew` writing the commits (section 2) |
-| **No configuration struct rejects unknown keys.** A key Codex does not know is ignored without a word | A key renamed in a newer version **fails open, silently**: the managed file still holds the old name and Codex runs with the default. Under `latest` that is a setting switched off by an upgrade. 7.3, checks 18, 19 and 22 are the answer, and what they leave is in 7.4 |
+| **No configuration struct rejects unknown keys.** A key Codex does not know is ignored, **with a warning at start-up and nothing else**: "Codex is ignoring N unrecognized configuration settings" (`config/src/strict_config.rs`, `ignored_config_warning`; the reviewer's correction, in its review of this revision, to its own step 1.4 report, which said "silently") | A key renamed in a newer version **fails open**: the managed file still holds the old name, Codex runs with the default, and the only sign is that one line at start-up, which gives a count and no names. Under `latest` that is a setting switched off by an upgrade. 7.3, checks 18, 19 and 22 are the answer, and what they leave is in 7.4 |
 | **`includeTemplate`, not `template`, in a modify template**: chezmoi 2.74.1 runs a modify template without the named templates of `.chezmoitemplates/` | The managed config is placed that way. Repo `AGENTS.md` says so on the 1.4 branch |
 | **The `regulated: false` marker, in the Codex wording of the shared rules:** "You never decide this from the marker yourself: for you every repo is regulated unless I say otherwise in the session" (the 1.4 branch, `agent-rules/conventions.md`) | In phase 1 nothing on the Codex side runs the lookup the Claude orchestrator runs (`crew regulated` is step 3.3), and a session that read the marker itself could be told by a file in the repo that it is not regulated. Until 3.3, Cramer's word in the session is the only way a Codex session treats a repo as not regulated |
 
@@ -2449,7 +2452,8 @@ design and is not quietly dropped.
     whether an unknown key under `[features]` counts.
     **This check carries more weight since the review of step 1.4**, which
     found that without the flag no part of the configuration rejects an
-    unknown key: a renamed key fails open, silently. So the question the
+    unknown key: a renamed key fails open, with only a start-up warning
+    that counts the ignored keys (7.2). So the question the
     review put, how the pre-switch check knows that the managed keys still
     take effect, has three answers, in order of strength, and a gap:
     - *The outcome is probed.* The sandbox profiles, the deny tables, the
@@ -2697,7 +2701,7 @@ about a new binary comes from three places: what help prints, what
 | **A known word that now does something else**, or takes a value it did not | Arity is compared (check 1); changed help text is a notice (check 20); the sandbox probes do not depend on the word | A change of meaning with the same help text and the same arity is not seen |
 | **A default that changes without a feature flag**: a new top-level configuration key that is on by default, a changed built-in | The probes test the outcome that matters, not the setting: writes outside, each class of denied read, an outbound connection, the rule table | Behaviour the probes do not exercise: what is sent to OpenAI, what is written under `$CODEX_HOME`, what a background task does |
 | **Behaviour switched on from OpenAI's side** after the check. `features.statsig_gates` appears in 0.174.0, under development and off by default (source, verbatim), and its name says what it is for | The check runs offline, so it cannot see this at all. The sandbox is enforced locally | A session that behaves differently from the binary that was checked. Not specific to `latest`: true of every version, and of Claude Code |
-| **A managed key the new version has renamed or dropped.** Codex ignores a key it does not know, so the setting silently goes back to its default (the review of step 1.4; source) | The outcome probes for the sandbox, the denies, the network and the environment; `features list` for features (check 18); `--strict-config` for everything else (check 19) | If V31 fails, the keys listed under check 19 are unwatched, and that returns to design before `latest` is switched on. A key that keeps its name and changes its meaning is not seen by any of the three |
+| **A managed key the new version has renamed or dropped.** Codex ignores a key it does not know, so the setting goes back to its default with only a start-up warning that counts ignored keys (the review of step 1.4, as corrected; source) | The outcome probes for the sandbox, the denies, the network and the environment; `features list` for features (check 18); `--strict-config` for everything else (check 19) | If V31 fails, the keys listed under check 19 are unwatched, and that returns to design before `latest` is switched on. A key that keeps its name and changes its meaning is not seen by any of the three |
 | **Codex's own updater, or the daemon, coming back another way**: a new feature, a new settings key, a new subcommand that starts a server | A new feature that is on holds the upgrade (`daemon_updates` in 0.173.0 will); a new visible subcommand holds it; the checker fails on a daemon that answers and on its package directory (check 21) | A new way to start an updater that is behind no feature, shows in no help and leaves neither of those traces. The source reading at each ruling is what looks for it, so it has the same window as a hidden flag |
 | **A new environment variable** the binary reads | The `CODEX_` prefix is refused whole; the others are named | A new variable outside the prefix. Which variables any version reads is still unread (table above) |
 | **A release that is correctly signed and bad**: a compromised workflow, or simply a serious bug | `min_age_days`; `skip`, once somebody knows; the probes | Anything the probes do not exercise and nobody notices in seven days (6.2) |
@@ -2872,8 +2876,9 @@ row says otherwise. A different answer is the edit in the last column.
     and each name can change in a release the installer follows. Step 1.5
     confirms each hold on a real binary before the 1.2 and 1.5 PR is relied
     on.
-17. **Codex ignores configuration keys it does not know** (7.2). Every
-    managed setting is one rename away from its default. Mitigation: the
+17. **Codex ignores configuration keys it does not know** (7.2), with one
+    start-up line that counts them and names none. Every managed setting is
+    one rename away from its default. Mitigation: the
     three kinds of check in 7.3, check 19, and `--strict-config` on every
     start if V31 allows (6.3). If V31 fails this risk is open, and `latest`
     waits on it.
@@ -2951,7 +2956,7 @@ repo, **P2** phase 2, **P3** phase 3.
 | V31 (rev 5) | What `codex features list` prints, whether it reflects the managed configuration, and whether it runs without a login or the network. Which command form applies `--strict-config` and exits without starting a session; its exit status on an unknown key, and whether an unknown key under `[features]` counts | step 1.5: checks 18 and 19 are designed on these and return to design if they come out otherwise |
 | V32 (rev 5) | After a bare `--`, does the binary treat a subcommand's name or a flag as the prompt? The launcher has assumed so since 1.2 and nobody has run it (inferred from clap) | step 1.5 |
 | V33 (rev 5) | macOS: does the cask's package run from a copy under `~/.local/share/codex/`, signature intact, with no path back into the Caskroom? | step 1.8, if it is built |
-| V34 (rev 5) | Does an older Codex start, without `--strict-config`, on a `config.toml` that holds a key only a newer version knows: silently, with a warning, or not at all? It decides how carefully a ruling's configuration key has to be timed (7.3, check 19). **Silently, by the review of step 1.4's reading of the source** (no struct rejects unknown keys); not run | step 1.7 |
+| V34 (rev 5) | Does an older Codex start, without `--strict-config`, on a `config.toml` that holds a key only a newer version knows: silently, with a warning, or not at all? It decides how carefully a ruling's configuration key has to be timed (7.3, check 19). **It starts, with a warning, by the reviewer's reading of the source** (no struct rejects unknown keys; `ignored_config_warning` adds "Codex is ignoring N unrecognized configuration settings"); not run | step 1.7 |
 | V35 (rev 5, from the review of 1.4) | A path the deny tables name under the home directory is unreadable from an agent command, in each of the three profiles, on Linux and on macOS. This is V29 run on a binary | step 1.5, check 22; R |
 | V36 (rev 5, from the review of 1.4) | Under `envious-write`: does `mv .env x && cat x` print the file? Pattern entries are deny-read only, so a rename may open it (the review's inference). Also says whether the Linux `**` denies are a scan made once before the command starts | step 1.5, check 22; R. A yes returns to design |
 | V37 (rev 5, from the review of 1.4) | `env` inside an agent command, with a sentinel exported from the login profile files: is the sentinel there, and is anything there that `include_only` does not name? Run with `allow_login_shell` at its default and at `false` | step 1.5, check 22; R; the evidence for N21 |
