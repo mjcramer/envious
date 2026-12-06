@@ -789,16 +789,16 @@ the lead can edit files there, so "the lead does not do the engineer's work" and
 
 | Source | Deployed | Step |
 |---|---|---|
-| `.chezmoitemplates/agent-rules/*.md`, `dot_claude/CLAUDE.md.tmpl` | `~/.claude/CLAUDE.md`, unchanged | 1.1, in progress |
+| `.chezmoitemplates/agent-rules/*.md`, `dot_claude/CLAUDE.md.tmpl` | `~/.claude/CLAUDE.md`, unchanged | 1.1, on `main` |
 | `.chezmoidata/agent-secrets.yaml`; `tests/agent-secrets-test.py` | (data) | 1.3 |
-| `.chezmoidata/packages.yaml`: `packages.codex`, `packages.cosign`, `bubblewrap` | (data) | 1.2 |
-| `.chezmoiscripts/run_after_install-codex.sh.tmpl` | Linux: `~/.local/share/codex/<version>/` | 1.2 |
-| `dot_local/bin/readonly_executable_codex.tmpl` | `~/.local/bin/codex`, the launcher | 1.2 |
+| `.chezmoidata/packages.yaml`: `packages.codex`, `packages.cosign`, `bubblewrap` in the apt list | (data) | 1.2, built |
+| `.chezmoiscripts/run_after_install-codex.py.tmpl` (Python) | Linux: `~/.local/share/codex/<version>-<sha12>/` and the `current` link | 1.2, built |
+| `dot_local/bin/readonly_executable_codex.tmpl` (Python) | `~/.local/bin/codex`, the launcher | 1.2, built |
 | `private_dot_codex/AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | 1.4 |
 | `.chezmoitemplates/codex/config.toml`, `private_dot_codex/modify_private_config.toml` | `~/.codex/config.toml` | 1.4 |
 | `private_dot_codex/solo.config.toml.tmpl` | `~/.codex/solo.config.toml` | 1.4 |
 | `private_dot_codex/rules/envious.rules.tmpl` | `~/.codex/rules/envious.rules` | 1.4 |
-| `.chezmoiscripts/run_after_codex-selftest.sh.tmpl` | (runs when config or the binary changed) | 1.5 |
+| `.chezmoiscripts/run_after_selftest-codex.py.tmpl` | (runs on every apply, after the installer; the name is what orders it, 7.3) | 1.5 |
 | `tests/codex-config-test.py`, `tests/agent-rules-test.py`, `tests/agent-command-intents.tsv`, `tests/codex-install-test.py` | (repo only) | 1 |
 | `dot_claude/bin/readonly_executable_crew` (renamed) | `~/.claude/bin/crew` | 2.1 |
 | `private_dot_config/crew/readonly_config.toml.tmpl`, `readonly_gitconfig.tmpl` | `~/.config/crew/` | 2.1 |
@@ -814,7 +814,9 @@ the lead can edit files there, so "the lead does not do the engineer's work" and
 - **Rollback:** revert the merge and add `.codex/AGENTS.md`, `.codex/config.toml`,
   `.codex/*.config.toml`, `.codex/rules/envious.rules`, `.codex/reference`,
   `.config/crew`, `.local/bin/codex` to `.chezmoiremove`. `crew`'s new verbs are
-  inert without the rules. On Linux, remove `~/.local/share/codex`.
+  inert without the rules. On Linux, remove `~/.local/share/codex`; on both,
+  `~/.local/state/codex-launch`. With `.local/bin/codex` gone, macOS is back on
+  the cask's binary directly.
 
 ### 6.2 Installing Codex on Linux (D7, R3)
 
@@ -842,43 +844,120 @@ identity fields in `packages.yaml` stay empty and "latest" stays off.
 
 **The held version must be verified with `cosign`.** It is accepted only after
 Cramer's own `cosign verify-blob` on that archive, with the certificate identity
-and issuer read from its bundle; that act is V16. Until it is done, step 1.2 is
-built and tested against fake releases only, and no real install is used on a
-regulated repo.
+and issuer read from its bundle; that act is V16. He records it by putting the
+archive's SHA-256 in `packages.codex.verified_sha256.<arch>`, and the installer
+installs only when that equals `sha256.<arch>`. Binding the record to the hash,
+not to a flag or a version, means a branch that bumps the version or the hash
+stops installing until the new archive is checked. Today both values are empty:
+0.172.0 is pinned with hashes read from the release metadata and nothing else
+checked, so nothing installs, and no real install is used on a regulated repo.
 
 **Two modes, set in `packages.codex.mode`**
 
-| | `hold` (ships in phase 1) | `latest` (after V16; his D7 answer) |
+| | `hold` (built; ships in phase 1) | `latest` (after V16; his D7 answer; **not built**, and the installer refuses the value) |
 |---|---|---|
 | Version | `packages.codex.version`, one Cramer verified by hand with `cosign verify-blob` (V16) | Newest release that is not a draft or prerelease, whose tag is exactly `rust-v<x.y.z>`, published at least `min_age_days` (7) ago, and whose assets have not been replaced since |
 | Integrity | SHA-256 per architecture in `packages.yaml`, as the Nerd Font is pinned | SHA-256 from the release metadata |
-| Authenticity | His `cosign verify-blob`, once, identity read from the bundle. No version is held without it | `cosign verify-blob` on the archive against its `.sigstore` bundle, issuer pinned, identity pinned to the tag being installed. **Mandatory. Any failure, a missing bundle or a missing `cosign` refuses the release** |
+| Authenticity | His `cosign verify-blob`, once, identity read from the bundle, recorded as `verified_sha256`. No version is held without it | `cosign verify-blob` on the archive against its `.sigstore` bundle, issuer pinned, identity pinned to the tag being installed. **Mandatory. Any failure, a missing bundle or a missing `cosign` refuses the release** |
 
 Pinning the identity to the exact tag means an older signed archive served under
 a newer release name fails.
 
-**The script (`run_after_install-codex.sh.tmpl`, Linux only):**
+**The script as built** (`.chezmoiscripts/run_after_install-codex.py.tmpl`,
+Python, Linux only: it renders empty on macOS). It is `run_after_`, so it runs
+on every apply. In order; "refuse" is exit 1, and every refusal leaves
+`~/.local/share/codex` as it was:
 
-1. Resolve the version by mode. Offline or rate-limited: keep the current
-   version, one line, exit 0. Already installed: stop.
-2. Download the archive (and in `latest` mode its bundle). Check the SHA-256,
-   then the signature. No digest, no install.
-3. **Unpack safely** into a fresh directory made with `mktemp -d` beside the
-   target: every entry must be a regular file or a directory with a relative
-   path and no `..`; links, devices and absolute paths refuse the archive; the
-   entry set must be the expected one (section 1); modes are reset. OpenAI's
-   installer does none of this [S25].
-4. Run the offline probes with that binary against the deployed config (6.3).
-5. Pass: rename into `~/.local/share/codex/<version>/`, repoint `current`,
-   write the probe record, keep the previous two versions. Fail: leave
-   everything as it was and fail loudly, naming the probe.
+1. An architecture other than `amd64` or `arm64` has no Linux release: one
+   line, exit 0.
+2. A mode other than `hold`, a version that is not `x.y.z`, or no 64-digit
+   SHA-256 for the architecture: refuse. No digest, no install. Because an
+   empty hash is refused here, two empty values never count as verified.
+3. `verified_sha256.<arch>` is not `sha256.<arch>`: one line, exit 0, nothing
+   downloaded.
+4. Already installed (the stamp matches and `current` points at it): one
+   line, no network.
+5. `/usr/bin/bwrap` is missing: refuse. If AppArmor restricts user namespaces
+   and the `bwrap-userns-restrict` profile is absent, print the four `sudo`
+   commands that load it.
+6. A kept earlier install of the same archive: repoint `current`, no
+   download. A directory in the way that does not carry this archive's stamp:
+   refuse. Nothing is ever overwritten.
+7. Download into a `.staging.*` directory beside the target, capped at 1 GiB
+   while streaming, and check the SHA-256. No network, HTTP 403, 429 or 5xx:
+   one line, exit 0, what is installed stays. Any other status: refuse.
+8. **Unpack safely.** Every entry is a regular file or a directory at a plain
+   relative path; `..`, absolute paths, links, devices, FIFOs and a second
+   entry for one path refuse the archive. `bin/` and `codex-path/` hold exactly
+   the files of section 1; `codex-resources/` is open, plain files only. At
+   most 50,000 entries and 4 GiB. Files are created exclusively, modes are
+   reduced to 0755 or 0644, owners and times are dropped, and a missing
+   required file refuses. OpenAI's installer does none of this [S25].
+9. Write the `.installed` stamp (`<version> <asset> <sha256>`), rename the
+   package to `~/.local/share/codex/<version>-<sha12>/` (`<sha12>` is the first
+   12 digits of the archive's SHA-256, so another archive under the same
+   version gets its own directory), repoint `current` in one rename, and keep
+   the two newest earlier stamped installs.
 
 It does not use OpenAI's installer, which edits shell profiles and writes an
 auto-update marker [S25]. `check_for_update_on_startup = false`.
 
-**`cosign` itself** is the one binary whose trust is a hand-set pin:
-`packages.cosign` holds a version and a SHA-256 per architecture, checked by the
-same script (N5). Homebrew provides it on macOS.
+**Probes run after the switch, not before. This differs from revision 3.**
+Revision 3 had the script probe the unpacked binary and switch `current` only
+on a pass, so a failed probe left the old version running. As built, the
+script switches and writes no probe record; the self-test (step 1.5) probes
+`current` afterwards, and until it records a pass the launcher refuses the new
+binary. I am keeping that for `hold` mode. A version change there is a gated
+edit to a pin Cramer verified, a failed probe leaves Codex refusing to start
+(no answer, not a wrong one), and the way back is to revert the pin: the kept
+install is repointed without a download and its old probe record still
+matches. **It is not acceptable for `latest` mode**, where an unattended
+upgrade that fails a probe would take Codex away. Probe-before-switch, at the
+point marked in the script's `install()`, is a precondition for building
+`latest`.
+
+**`cosign` itself** is the one binary whose trust is a hand-set pin (N5).
+`packages.cosign` holds a version, a `sha256` and a `verified_sha256` per
+architecture, shaped like `packages.codex`. As built **nothing reads it and
+nothing installs `cosign`**: in `hold` mode the check is Cramer's, by hand, and
+it does not depend on the machine, so one verification on his Mac is carried to
+Linux by the SHA-256 pin. The steps are in the comment on `packages.codex` in
+`packages.yaml`; what the reviews fixed about them:
+
+- Use a `cosign` from an origin that is not Codex's: `brew install cosign`, or
+  `go install` of the pinned version through the Go checksum database.
+- `cosign verify-blob` with the exact `--certificate-identity` and
+  `--certificate-oidc-issuer`, plus
+  `--certificate-github-workflow-repository openai/codex` and
+  `--certificate-github-workflow-ref refs/tags/rust-v<version>`. Never
+  `--insecure-ignore-tlog`. If `cosign` rejects `--new-bundle-format=false`,
+  retry without that one flag; never drop or loosen an identity flag.
+- Before `packages.cosign.verified_sha256` is filled, the pinned
+  `cosign-linux-<arch>` is checked with that independent `cosign` against its
+  own release signature, never with the binary being checked. `latest` mode
+  must refuse a `cosign` whose `verified_sha256` is not its `sha256`.
+
+**Gate rules for the two pins** (from the reviews of step 1.2):
+
+1. **Any change to `packages.codex` or `packages.cosign` is a security-gate
+   trigger.** These blocks decide which binary runs on regulated repos.
+2. **`verified_sha256` arrives only in a commit of Cramer's own**, by the same
+   test as the `regulated: false` marker: author and committer are his, and the
+   commit sits on the first-parent line of his branch. An agent branch that
+   fills in or changes a `verified_sha256` value is refused, not reviewed.
+   No agent copies `sha256` into it.
+
+Nothing enforces either rule mechanically today:
+`tests/codex-install-test.py` checks only that `verified_sha256` is empty or
+equal to `sha256`, and the Claude orchestrator's gate section does not name the
+pins. Step 1.5 writes both rules into this repo's `AGENTS.md`, read from
+Cramer's branch as the marker is (they are this repo's triggers, so they
+belong there and not in the user-level orchestrator text; if he prefers the
+orchestrator text, it is the same two sentences). On the Codex side this repo
+is regulated, so `crew integrate` already requires a review of every branch;
+refusing a branch that changes `verified_sha256` is a check `crew integrate`
+needs at step 3.3, and how a repo declares such lines to `crew` is not designed
+yet.
 
 **Which `bwrap`.** Codex uses the first `bwrap` on `PATH` and falls back to the
 bundled `codex-resources/bwrap` only when there is none [S10][S25]. The design
@@ -889,14 +968,19 @@ The bundled copy is inside the signed archive, so it is covered by the same
 signature check, and is never the one used.
 
 **AppArmor on Ubuntu 24.04.** `bwrap` needs the `bwrap-userns-restrict` profile
-loaded [S10]. The self-test detects the failure and prints the four documented
-`sudo` commands for Cramer to run. It never prints or suggests
-`kernel.apparmor_restrict_unprivileged_userns=0`, which OpenAI's page offers as a
-fallback, and it fails if that sysctl reads 0 on a release whose default is 1.
+loaded [S10]. The installer prints the four documented `sudo` commands for
+Cramer to run when the restriction is on and the profile file is absent
+(built). The self-test checks that `bwrap` can actually create a namespace and
+prints the same commands when it cannot (step 1.5). Neither ever prints or
+suggests `kernel.apparmor_restrict_unprivileged_userns=0`, which OpenAI's page
+offers as a fallback, and the self-test fails if that sysctl reads 0 on a
+release whose default is 1.
 
-**macOS.** The cask stays. Homebrew checks the cask's SHA-256. The self-test
+**macOS.** The cask stays, so macOS runs whatever version Homebrew has, not
+the pin (N11). Homebrew checks the cask's SHA-256. The self-test
 additionally runs `codesign --verify --strict` and compares the Team ID with
-`packages.codex.macos_team_id` (V24). Reading the ID from the installed binary
+`packages.codex.macos_team_id` (V24; step 1.5 adds the key, which step 1.2 did
+not need). Reading the ID from the installed binary
 alone is trust on first use, so before it is pinned it is cross-checked against
 the Team ID on another OpenAI-signed app obtained separately. I did not find the
 ID in a primary source and have not written one here.
@@ -910,29 +994,135 @@ probes cover.
 
 ### 6.3 The launcher (R4)
 
-`~/.local/bin/codex` is a small Python script, ahead of Homebrew on his `PATH`
-(`fish_add_path ~/.local/bin`). It:
+**Built in step 1.2** (`dot_local/bin/readonly_executable_codex.tmpl`), and
+described here as built. `~/.local/bin/codex` is a Python script, ahead of
+Homebrew on his `PATH` (`fish_add_path ~/.local/bin`), deployed read-only. It
+either refuses, with exit status 126 and one line on stderr, or replaces
+itself with the real binary and passes the arguments on untouched. The checks,
+in the order `main()` makes them:
 
-1. Resolves the real binary by a rendered absolute path, never by `PATH`.
-2. Hashes it (cached by size, mtime and inode) and requires a probe record for
-   that hash and for the current managed config in
-   `~/.local/state/codex-launch/probes/`. None: refuse and say
-   `make codex-selftest`. This is what catches `brew upgrade` swapping the
-   binary.
-3. Linux: `bwrap` resolves to `/usr/bin/bwrap`.
-4. Refuses the flags that drop the permission profile or the sandbox
-   (`--sandbox`, `-s`, `-c sandbox_mode=...`, the bypass flags).
-5. Refuses a trusted project with `.codex/` (3.6) and a dangerous `allow` in
-   `rules/default.rules` (3.9).
-6. Records `{pid, start time, profile, directory}` for 3.4 point 6, then
-   `exec`s the binary.
+1. **Binary.** Found at a rendered absolute path, never by `PATH`:
+   `~/.local/share/codex/current/bin/codex` on Linux, Homebrew's `bin/codex` on
+   macOS (`/opt/homebrew` on arm64, `/usr/local` on amd64). Missing: refuse.
+2. **`config.toml`** under `$CODEX_HOME` (default `~/.codex`) must parse.
+3. **Arguments** (table below).
+4. **Environment** (table below).
+5. **`bwrap`** (Linux): the first `bwrap` on `PATH` must resolve to
+   `/usr/bin/bwrap`; none at all refuses too, since Codex would fall back to
+   its bundled one.
+6. **`rules/default.rules`** (3.9): the file is parsed, never run. An `allow`
+   refuses when the first word of its pattern, or any alternative for it,
+   taken by basename, is `git`, `gh`, `crew`, a shell or interpreter, a build
+   tool or package manager, or a command that runs the command named in its
+   arguments (`env`, `sudo`, `xargs`, `timeout` and the like; the set is
+   `DANGEROUS_COMMANDS`). A rule with no `decision` counts as `allow`. A rule
+   or a file that cannot be read as plain literals refuses. Other rules files
+   are not judged here; they are in the digest.
+7. **Project** (3.6): refuse when the working directory (the last `-C`/`--cd`,
+   else the current one), any directory above it, or the main checkout of its
+   linked worktree is marked trusted **and** a `.codex` exists at or above it,
+   other than `$CODEX_HOME` itself. A symlinked `.codex` counts. This is the
+   wide reading, held until V7 says how Codex keys trust.
+8. **Probe record**: one must exist for this binary and this configuration
+   (below). None: refuse and say `make codex-selftest`. This is what catches
+   `brew upgrade` swapping the binary, or an edited config.
 
-`crew`'s supervisor starts Codex through the launcher too.
+**How arguments are read.** Codex's grammar is not known to the launcher, so
+every token before a bare `--` is read as if it could be a flag or a
+subcommand, in any position. Everything after `--` is the prompt and is not
+read. A prompt word or an option's value that equals a refused word is
+therefore refused; it fails closed, and the message says to put the prompt
+after `--`. Names are those of Codex 0.172.0.
 
-**It is not a boundary.** Running the real binary by its path skips it. An agent
-that does so starts a nested Codex inside its own sandbox, with no network. It
-guards against accidents: an upgrade, a stray flag, a pulled `.codex/`. Zed's
-`codex-acp` does not go through it.
+| Set in the launcher | Refused | How it is matched |
+|---|---|---|
+| `REFUSED_FLAGS` | Sandbox and profile: `--sandbox`, `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--approve-for-me`, `--not-so-yolo`, `--full-auto`, `--add-dir`. Managed config, rules, hook trust: `--ignore-user-config`, `--ignore-rules`, `--dangerously-bypass-hook-trust`, `--trust`, `--enable`, `--disable`. Where the session or a search goes: `--remote`, `--remote-auth-token-env`, `--remote-control`, `--search` | The token up to its first `=` |
+| (short form) | `-s <mode>`, `-s<mode>`, `-s=<mode>` | Any token beginning `-s` that is not a long flag |
+| `UNJUDGED_FLAGS` | `--cyber-access-program`: its effect is undocumented | As `REFUSED_FLAGS`, until step 1.5 judges it |
+| `REFUSED_SUBCOMMANDS` | `cloud`, `cloud-tasks`, `update`, `app-server`, `remote-control`, `tcp-tunnel`, `exec-server`, `responses-api-proxy`, `apply`, `a`, `git-credential` | The whole word |
+| `REFUSED_VERBS` | After `features`: `enable`, `disable`. After `mcp`: `add`, `remove`, `login`. After `plugin`: `add`, `remove`, `upgrade`, which also covers `plugin marketplace add`, `upgrade`, `remove` | The second word anywhere after the first; a flag may sit between them. `list` and `get` pass |
+| `ALLOWED_CONFIG_KEY` | Every `-c`/`--config` override whose key is not `model`, `model_reasoning_effort`, `model_reasoning_summary` or `tui.<name>` (any depth). A key with no `=`, a quoted key and an empty one are refused | Spellings `-c k=v`, `-ck=v`, `-c=k=v`, `--config k=v`, `--config=k=v`. The key is trimmed, split at the first `=` and matched whole |
+| `REFUSED_ENVIRONMENT_NAMES`, `REFUSED_ENVIRONMENT_PREFIX` | `OPENAI_BASE_URL`; every variable whose name begins `CODEX_`, except `CODEX_HOME` (`ALLOWED_ENVIRONMENT_NAMES`) | Set counts, even to the empty string. `CODEX_HOME` is honoured and hashed: an unprobed home has no record |
+
+**Let through, by the reviewer's ruling:** `-p`/`--profile` (a profile is a file
+under `$CODEX_HOME`, so it is in the digest; safe only because step 1.5 fails
+on an unmanaged profile and on `sandbox_mode` in any layer); `-a`/
+`--ask-for-approval` with any value (no value turns the sandbox off, and with
+`never` an escalation fails back to the model; step 1.5 confirms no value
+approves on its own); `login`, with or without `--with-api-key` (how Codex
+signs in is N1's question, not the launcher's); `logout`, `exec`/`e`, `review`,
+`resume`, `fork`, `sandbox`, `doctor`, `completion`, `queue`; and the listing
+forms `features list`, `mcp list`, `mcp get`, `plugin list`,
+`plugin marketplace list`.
+
+**`mcp logout` passes, and nobody ruled on it** (N9). The review's list of
+`mcp` verbs to refuse was `add`, `remove`, `login`; the test suite asserts
+`mcp logout <name>` launches.
+
+`KNOWN_FLAGS` holds the 0.172.0 flags judged and passed: `--config`,
+`--profile`, `--cd`, `--model`, `--image`, `--oss`, `--local-provider`,
+`--ask-for-approval`, `--worktree`, `--strict-config`, `--no-alt-screen`,
+`--no-daemon`, `--skip-git-repo-check`, `--ephemeral`, `--json`,
+`--experimental-json`, `--color`, `--output-last-message`, `--output-schema`,
+`--thread-source`, `--last`, `--all`, `--help`, `--version`. Nothing reads it
+at run time; it exists so that step 1.5 can tell a flag nobody judged from one
+that was (7.3).
+
+**The probe record.**
+`~/.local/state/codex-launch/probes/<binary sha256>-<config sha256>.json`:
+
+```
+{"schema": 1, "result": "pass", "binary_sha256": "<64 hex>", "config_sha256": "<64 hex>", ...}
+```
+
+Those four keys are required and must agree with the file's name; a writer may
+add others and the launcher ignores them. `codex --launcher-probe-key`, alone
+on the command line, prints `binary`, `binary_sha256`, `config_sha256` and
+`record` (the path) as JSON and starts nothing, so the writer never recomputes
+a hash. It needs a binary and a `config.toml` that parses, and exits 126
+without them.
+
+- **Binary hash:** of the real binary's bytes, symlinks resolved. Cached in
+  `~/.local/state/codex-launch/binary-hash.json` against path, size, mtime,
+  ctime and inode (ctime because a file rewritten in place can have its mtime
+  put back). A cache that cannot be written is ignored.
+- **Config digest covers:** `config.toml`, parsed, without `[projects]`, as
+  canonical JSON, so a new trust entry or a reordered file does not change it;
+  byte for byte, every other top-level `*.toml` under `$CODEX_HOME` (profiles,
+  and `managed_config.toml` or `requirements.toml` should a version read them
+  there); any top-level `hooks.*` file; every `rules/*.rules` except
+  `default.rules`.
+
+**What the digest does not cover, and what answers for each:**
+
+| Not in the digest | Covered by |
+|---|---|
+| `[projects]` in `config.toml` | Check 7, on every start |
+| `rules/default.rules` | Check 6, on every start |
+| `AGENTS.md`, `reference/` | `chezmoi verify` in the self-test (3.8). Instructions, not enforcement |
+| The scripts a hook runs | Step 1.5: hooks off, or every script hashed (7.3) |
+| Plugin and marketplace state outside `config.toml` | Step 1.5: fail on any chezmoi does not manage (7.3) |
+| Wherever `enable-remote-control` keeps its setting | Step 1.5 finds it, asserts it is off and adds the file to the digest (7.3) |
+| Other directories under `$CODEX_HOME`: `agents/` (native subagents), `skills/`, `prompts/` | Step 1.5: fail on a file there that chezmoi does not manage. My addition, not the reviewer's |
+| `auth.json`, `sessions/`, `history.jsonl` | Nothing, on purpose: state, not configuration |
+
+Anything Codex itself writes into `config.toml` outside `[projects]` changes
+the digest, and the next start is refused. That is the wanted result for
+`features enable` or `mcp add` run against the real binary. It would be a
+nuisance if an ordinary session writes there too (V26).
+
+**Not built yet:** recording `{pid, start time, profile, directory}` for 3.4
+point 6 is step 2.1. `crew`'s supervisor will start Codex through the launcher,
+with the environment 3.4 describes.
+
+**It is not a boundary.** Running the real binary by its path skips it, and
+whoever can write the state directory can write a record. An agent that runs
+the binary directly starts a nested Codex inside its own sandbox, with no
+network. `bin/codex-exec-server` is installed beside the binary and is outside
+the launcher too. It guards against accidents: an upgrade, a stray flag, a
+pulled `.codex/`, an "always allow" answered in a hurry. Zed's `codex-acp` does
+not go through it, and neither does a `PATH` that lacks `~/.local/bin`, such as
+an IDE's.
 
 ### 6.4 What is cheap to change later, and what is not
 
