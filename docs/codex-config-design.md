@@ -808,7 +808,8 @@ the lead can edit files there, so "the lead does not do the engineer's work" and
 | `dot_agents/skills/crew/SKILL.md` | `~/.agents/skills/crew/SKILL.md` | 4 |
 
 - **`config.toml` is written by Codex too** (trust entries). The target is a
-  chezmoi modify template [S23]: render the managed partial, copy `[projects]`
+  chezmoi modify template [S23]: render the managed partial, copy each
+  `[projects]` entry's `trust_level` and nothing else (7.2)
   from the existing file, write the result. Managed keys always win. Checked on
   chezmoi 2.74.1.
 - **Rollback:** revert the merge and add `.codex/AGENTS.md`, `.codex/config.toml`,
@@ -1097,7 +1098,7 @@ without them.
 
 | Not in the digest | Covered by |
 |---|---|
-| `[projects]` in `config.toml` | Check 7, on every start |
+| `[projects]` in `config.toml`, the whole table | Check 7 reads `trust_level` on every start. Nothing in the launcher reads an entry's other keys, so one planted there is invisible to it (ran). Covered by the modify template, which drops them, and by the self-test, which fails on them (7.2; 7.3, check 15) |
 | `rules/default.rules` | Check 6, on every start |
 | `AGENTS.md`, `reference/` | `chezmoi verify` in the self-test (3.8). Instructions, not enforcement |
 | The scripts a hook runs | Step 1.5: hooks off, or every script hashed (7.3) |
@@ -1182,7 +1183,23 @@ with the hooks he would get committing himself.
 
 Sections 7.1 to 7.4 are the specification for steps 1.3 to 1.5. Items marked
 **(review)** are requirements from the security reviews of step 1.2; items
-marked **(design)** are mine and have not been reviewed.
+marked **(design)** are mine. **(review, C*n*)** is a required change from the
+review of this revision at 59f0ccd, and **(review, recommended)** one it
+recommended without making it a condition.
+
+**How far each statement about Codex or the launcher has been checked.** The
+labels are the reviewer's, and where one is given it is the limit of what is
+known:
+
+- **ran**: the launcher's own functions, executed from a copy of 84e700b.
+- **read**: the code at 84e700b.
+- **source**: Codex at tag `rust-v0.172.0`, read through a fetch tool that
+  summarises, so not seen verbatim. A name or spelling with this label is
+  confirmed in the source itself before it goes into the launcher.
+- **inferred**: reasoning, not checked.
+
+Nobody has run a Codex binary for this design. Everything it says about
+Codex's behaviour is from documentation, source summaries or inference.
 
 #### 7.1 Step 1.3: the shared secrets list
 
@@ -1204,9 +1221,16 @@ shape in appendix A. The reviews of 1.2 add nothing to it.
 describe chezmoi-managed state, so every file the digest covers is one chezmoi
 wrote:
 
-- `~/.codex/config.toml`, by the modify template: the managed keys, plus
-  `[projects]` copied from the file already there. The digest leaves out
-  `[projects]` and nothing else, so template and digest agree.
+- `~/.codex/config.toml`, by the modify template: the managed keys, plus, for
+  each `[projects]` entry in the file already there, **its `trust_level` and
+  nothing else**, and only when the value is one the template knows
+  (`trusted` and `untrusted` are the two in 1.2's fixtures; confirm the set
+  against 0.172.0). Any other key in an entry is dropped, and so is an entry
+  with an unknown value **(review, C1)**. The reason: the launcher's digest
+  leaves out the whole `[projects]` table, so a key planted in an entry, such
+  as `sandbox_mode`, does not change it (ran). Whether Codex honours any key
+  there but `trust_level` is not verified. The template, and check 15 of 7.3,
+  are what cover that gap.
 - `~/.codex/solo.config.toml`, `~/.codex/rules/envious.rules`,
   `~/.codex/AGENTS.md`.
 - No other top-level `*.toml`, no `hooks.*` file, no other rules file. The
@@ -1246,8 +1270,10 @@ network; history, memories, hooks, analytics, feedback, web search and the
 update check are off; the credential store is never `auto`; the environment
 policy is an allowlist and names every always-dropped variable; none of the
 keys in the paragraph above appears; the rendered `~/.codex` holds exactly the
-files listed under "what ships"; the modify template keeps only `[projects]`
-from an empty, a normal and a hostile input; every rule has a justification
+files listed under "what ships"; the modify template keeps only the
+`trust_level` of each `[projects]` entry from an empty, a normal and a hostile
+input, the hostile one holding an entry with an extra key and one with an
+unknown value (C1); every rule has a justification
 and every non-`allow` rule a `match`; **an `allow` is accepted only when its
 first token is the `crew` path and its verb is on the list in 5.4 (R6); in
 phase 1 that list is empty**; the rendered `AGENTS.md` has the four shared
@@ -1350,7 +1376,9 @@ managed files (3.8). `~/.codex` is 0700.
     `skills` or `prompts` that chezmoi does not manage (6.3).
 14. **Version (design; N11).** `FAIL` when the binary's version is not the one
     the launcher's lists were read from.
-15. **The record is written last**, after the sandbox probes.
+15. **`[projects]` entries (review, C1).** `FAIL` on any key but `trust_level`
+    in a `[projects]` entry of `config.toml`.
+16. **The record is written last**, after the sandbox probes.
 
 **Launcher changes that come with 1.5,** in the same PR and through the gate:
 the judgement of `--cyber-access-program`; `KNOWN_SUBCOMMANDS`; the judged
