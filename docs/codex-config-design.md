@@ -2325,8 +2325,24 @@ moves to `make codex-selftest`. It is never skipped (review). `~/.codex` is
    `REFUSED_FLAGS` and `UNJUDGED_FLAGS`, and on a flag in `KNOWN_FLAGS` that
    help now shows taking a value when the launcher's record says it takes
    none, or the reverse, since that changes how the rest of the line is
-   read. A line under "Options" that the checker cannot parse is a `FAIL`,
-   not a skip. A flag in `UNJUDGED_FLAGS` is refused by the launcher and
+   read. **Also `HELD`: a word that passes whose help text has changed**
+   (review of revision 5, A4; the first draft made this a notice). A
+   changed line of help on a word the launcher lets through is the only
+   signal the checker has that the word now means something else. It
+   applies to every flag in `KNOWN_FLAGS`, every subcommand in
+   `KNOWN_SUBCOMMANDS`, every allowed verb and every judged approval value,
+   in each place help shows it. How: the launcher holds `JUDGED_HELP`, for
+   each such word and place the SHA-256 of each help text a ruling has
+   read, with runs of white space folded to one space. Several texts per
+   word are normal, since the Mac and Linux can be on different versions.
+   A text that matches none is held, the `held/` file carries the old and
+   the new text side by side, and the ruling adds the new digest after
+   reading the change against the source. `JUDGED_HELP` is part of
+   `surface_sha256`. The digests can only come from a real binary's help,
+   so the first real run of the checker reports every passing word as
+   held, and the ruling at the 1.5 gate records them with the texts
+   compared against the source at the tag. A line under "Options" that the
+   checker cannot parse is a `FAIL`, not a skip. A flag in `UNJUDGED_FLAGS` is refused by the launcher and
    does not hold anything; each is printed, so it stays visible. 1.5
    judges every member of `KNOWN_FLAGS` against the source, since no review
    has (C2), and records the reason beside each and whether it takes a
@@ -2531,10 +2547,10 @@ design and is not quietly dropped.
     of V31; the JSON file is check 21.
 20. **Notices, never a hold.** Written into the record and printed by
     `codex --launcher-status`: flags, subcommands and features the lists
-    name that this binary no longer has; a judged word whose help text
-    differs from the text stored when it was judged; and, when the binary
-    is newer than `SOURCE_READ`, that its hidden items have not been read
-    (7.4).
+    name that this binary no longer has; a **refused** word whose help text
+    has changed (on a word that passes, a changed text is `HELD`: check 1,
+    A4); and, when the binary is newer than `SOURCE_READ`, that its hidden
+    items have not been read (7.4).
 
 **Checks the review of step 1.4 requires (review, unless marked).** The
 findings behind them are in 7.2; none has been run on a binary.
@@ -2745,7 +2761,7 @@ about a new binary comes from three places: what help prints, what
 | Not seen by the checker | What limits the damage | What is left |
 |---|---|---|
 | **A hidden flag, subcommand or alias** added in the new version | It needs someone to type it, or something an agent read to tell it to. The hidden subcommands found so far are refused or under a refused word, except `execpolicy`, which the checker uses; the hidden flags are not all so (`login`'s three passed until C6). It is read at the next ruling | Open from the day the version is switched to until the next ruling. With `--cloud` as the model of what a single flag can do, this is the largest gap, and the allowlist launcher (N19) is what closes it |
-| **A known word that now does something else**, or takes a value it did not | Arity is compared (check 1); changed help text is a notice (check 20); the sandbox probes do not depend on the word | A change of meaning with the same help text and the same arity is not seen |
+| **A known word that now does something else**, or takes a value it did not | Arity is compared, and a changed help text on a word that passes holds the upgrade (check 1; A4); the sandbox probes do not depend on the word | A change of meaning with the same help text and the same arity is not seen |
 | **A default that changes without a feature flag**: a new top-level configuration key that is on by default, a changed built-in | The probes test the outcome that matters, not the setting: writes outside, each class of denied read, an outbound connection, the rule table | Behaviour the probes do not exercise: what is sent to OpenAI, what is written under `$CODEX_HOME`, what a background task does |
 | **Behaviour switched on from OpenAI's side** after the check. `features.statsig_gates` appears in 0.174.0, under development and off by default (source, verbatim), and its name says what it is for | The check runs offline, so it cannot see this at all. The sandbox is enforced locally | A session that behaves differently from the binary that was checked. Not specific to `latest`: true of every version, and of Claude Code |
 | **A managed key the new version has renamed or dropped.** Codex ignores a key it does not know, so the setting goes back to its default with only a start-up warning that counts ignored keys (the review of step 1.4, as corrected; source) | The outcome probes for the sandbox, the denies, the network and the environment; `features list` for features (check 18); `--strict-config` for everything else (check 19) | If V31 fails, the keys listed under check 19 are unwatched, and that returns to design before `latest` is switched on. A key that keeps its name and changes its meaning is not seen by any of the three |
