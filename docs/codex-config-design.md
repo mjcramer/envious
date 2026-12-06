@@ -979,17 +979,25 @@ the review of this revision, C9):
 1. **Any change to `packages.codex` or `packages.cosign` is a security-gate
    trigger.** These blocks decide which binary runs on regulated repos.
 2. **`verified_sha256`, `macos_team_id` and `signing.*` arrive only in a commit
-   of Cramer's own.** Each records something a person checked. The test: the
-   value was introduced by a **non-merge commit on the first-parent line of
-   his branch**. Agent work arrives by `--no-ff` merge, on the second parent,
-   and fails it. "Author and committer are his" is not part of the test,
-   because it does not discriminate: agent commits carry his address as
-   author and committer and a good signature (ran, on the four commits of
-   this revision). **Its limit:** a commit made in his checkout by
-   `spike-engineer` or `solo` is on the first-parent line and passes. Those
-   run only when he starts them, and the rule leans on that. An agent branch
-   that fills in or changes one of these values is refused, not reviewed. No
-   agent copies `sha256` into `verified_sha256`.
+   of Cramer's own.** Each records something a person checked. The test has
+   two halves and needs both (D2): the value was introduced by a **non-merge
+   commit on the first-parent line of his branch, and that commit's author
+   and committer addresses are his**. What each half does not catch:
+   - The address half alone does not tell agent work from his. Agent commits
+     carry his address as author and committer and a good signature (ran, on
+     the four commits of this revision). Agent work merged locally arrives by
+     `--no-ff` merge, on the second parent, and it is the first-parent half
+     that stops it.
+   - The first-parent half alone does not stop a GitHub squash merge, which
+     puts an agent's change on the first-parent line as a non-merge commit.
+     A squash rewrites the committer, and it is the address half that stops
+     it.
+   - **Neither stops** a commit made in his checkout by `spike-engineer` or
+     `solo`: it is on the first-parent line with his addresses. Those run
+     only when he starts them, and the rule leans on that.
+
+   An agent branch that fills in or changes one of these values is refused,
+   not reviewed. No agent copies `sha256` into `verified_sha256`.
 3. **Two more gate triggers in this repo:** any change to
    `.chezmoidata/agent-secrets.yaml`, which decides what both tools may read,
    and any change to the lines of `AGENTS.md` that state these rules.
