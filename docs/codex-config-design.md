@@ -2209,6 +2209,21 @@ one, and stops at the first bare `--`:
    word-like token refuses, known or not, so that the launcher and Codex
    cannot disagree about where the command words ended.
 
+**Build notes for the walk** (re-review of revision 5; notes for the
+engineer, not conditions of the review):
+
+- **"Word-like" means ASCII**: the letters `A` to `Z` and `a` to `z`, the
+  digits, `-` and `_`. A token with any other character, a non-ASCII
+  letter included, is an argument under rule 7.
+- **An empty token** (`codex ""`) is an argument under rule 7: it cannot
+  be a command word. As the detached value of a flag it is a value like
+  any other. As the name of a flag (`--=x`) it refuses, since no flag has
+  an empty name.
+- **The launcher does not add `--no-daemon` when the user typed it.** If
+  the walk read `--no-daemon` in root position, the line is passed on as
+  typed and the flag is not inserted a second time: clap may reject a
+  flag given twice (inferred, not run).
+
 What that means in use: `codex "fix the login test"`, `codex exec -C src
 "run the tests"`, `codex resume --last` and
 `codex resume 0199f2aa-...` work as today. A one-word prompt or a name goes
