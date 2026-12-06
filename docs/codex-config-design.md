@@ -1107,7 +1107,18 @@ So discovery uses no token and at most one API request per upgrade attempt:
 2. **Tags.** `/usr/bin/git ls-remote --refs --tags <the URL above>`, with an
    environment built from nothing (`GIT_CONFIG_GLOBAL=/dev/null`,
    `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`, a fixed `PATH`), HTTPS
-   as the only protocol allowed, and a timeout. Only lines whose ref is
+   as the only protocol allowed, and a timeout. **It is run from a new,
+   empty directory with repository discovery off** (review of revision 5,
+   B4): the working directory is one the installer has just made,
+   `GIT_CEILING_DIRECTORIES` names it so that git does not look above it,
+   and no `GIT_DIR` or `GIT_WORK_TREE` is passed. `chezmoi apply` can be
+   started from inside any repository, and a repository's own configuration
+   can rewrite the URL (`url.<base>.insteadOf`), name a credential helper
+   or a proxy, or set `core.sshCommand`; `GIT_CONFIG_GLOBAL` and
+   `GIT_CONFIG_NOSYSTEM` do not switch a local configuration off. With no
+   repository found, none applies. The installer's tests start it from
+   inside a repository whose configuration rewrites the URL and check that
+   the request still goes to the pinned one. Only lines whose ref is
    exactly `refs/tags/rust-v<x>.<y>.<z>` are kept. Candidates are the
    versions above the installed one, not on `packages.codex.skip`, and not
    followed by a later `<x>.<y>.*` (a patch release replaces the release it
