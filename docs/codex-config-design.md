@@ -942,25 +942,36 @@ Linux by the SHA-256 pin. The steps are in the comment on `packages.codex` in
   own release signature, never with the binary being checked. `latest` mode
   must refuse a `cosign` whose `verified_sha256` is not its `sha256`.
 
-**Gate rules for the two pins** (from the reviews of step 1.2):
+**Gate rules for the two pins** (from the reviews of step 1.2, restated by
+the review of this revision, C9):
 
 1. **Any change to `packages.codex` or `packages.cosign` is a security-gate
    trigger.** These blocks decide which binary runs on regulated repos.
-2. **`verified_sha256` arrives only in a commit of Cramer's own**, by the same
-   test as the `regulated: false` marker: author and committer are his, and the
-   commit sits on the first-parent line of his branch. An agent branch that
-   fills in or changes a `verified_sha256` value is refused, not reviewed.
-   No agent copies `sha256` into it.
+2. **`verified_sha256`, `macos_team_id` and `signing.*` arrive only in a commit
+   of Cramer's own.** Each records something a person checked. The test: the
+   value was introduced by a **non-merge commit on the first-parent line of
+   his branch**. Agent work arrives by `--no-ff` merge, on the second parent,
+   and fails it. "Author and committer are his" is not part of the test,
+   because it does not discriminate: agent commits carry his address as
+   author and committer and a good signature (ran, on the four commits of
+   this revision). **Its limit:** a commit made in his checkout by
+   `spike-engineer` or `solo` is on the first-parent line and passes. Those
+   run only when he starts them, and the rule leans on that. An agent branch
+   that fills in or changes one of these values is refused, not reviewed. No
+   agent copies `sha256` into `verified_sha256`.
+3. **Two more gate triggers in this repo:** any change to
+   `.chezmoidata/agent-secrets.yaml`, which decides what both tools may read,
+   and any change to the lines of `AGENTS.md` that state these rules.
 
-Nothing enforces either rule mechanically today:
+Nothing enforces these rules mechanically today:
 `tests/codex-install-test.py` checks only that `verified_sha256` is empty or
 equal to `sha256`, and the Claude orchestrator's gate section does not name the
-pins. Step 1.5 writes both rules into this repo's `AGENTS.md`, read from
+pins. Step 1.5 writes the three rules into this repo's `AGENTS.md`, read from
 Cramer's branch as the marker is (they are this repo's triggers, so they
 belong there and not in the user-level orchestrator text; if he prefers the
-orchestrator text, it is the same two sentences). On the Codex side this repo
+orchestrator text, it is the same few sentences). On the Codex side this repo
 is regulated, so `crew integrate` already requires a review of every branch;
-refusing a branch that changes `verified_sha256` is a check `crew integrate`
+refusing a branch that changes a value under rule 2 is a check `crew integrate`
 needs at step 3.3, and how a repo declares such lines to `crew` is not designed
 yet.
 
@@ -1183,8 +1194,9 @@ an IDE's.
 **Gates.** Steps 1.3 (Claude permissions), 1.4 (config, profiles, rules), 1.5
 (the self-test and the launcher changes it brings), 2.1 (`crew` privileged
 core) and 3.5 (the push path) each go through the gate as code. So does **any
-change to `packages.codex` or `packages.cosign`**, and `verified_sha256` is
-filled only by a commit of Cramer's own (6.2). Step 1.2 is built and tested
+change to `packages.codex`, `packages.cosign` or
+`.chezmoidata/agent-secrets.yaml`**, and `verified_sha256`, `macos_team_id`
+and `signing.*` are filled only by a commit of Cramer's own (6.2). Step 1.2 is built and tested
 against synthetic releases only; nothing real installs until V16. The probe
 lists in section 9 gate regulated use, phase 2 and phase 3, and **step 1.6's
 R-list results go back to `security-reviewer` before any use on a regulated
@@ -1251,7 +1263,8 @@ shape in appendix A. The reviews of 1.2 add nothing to it.
 - `tests/agent-secrets-test.py`, both directions, joins `make test`. The Codex
   half of the first direction has nothing to read until 1.4 exists; it is
   written now and skips, by name, while `private_dot_codex/` is absent.
-- It changes Claude's permissions: gate.
+- It changes Claude's permissions: gate. From then on any change to
+  `.chezmoidata/agent-secrets.yaml` is a gate trigger (6.2, rule 3; C9).
 
 #### 7.2 Step 1.4: managed config and rules
 
@@ -1545,7 +1558,7 @@ has landed. Step 2.1's gate also settles the `CODEX_*` environment (3.4).
 |---|---|---|
 | 3.1 | Split `orchestrator.md` into shared and per-tool partials | Golden test: byte-identical |
 | 3.2 | Base config becomes the lead | Config test: the lead profile writes only the briefs directory |
-| 3.3 | `crew regulated`, `crew review`, `crew integrate` | Scratch-repo tests: the four marker cases from `orchestrator.md`; 3.4 points 7 and 9; integrate refuses a dirty or stale integration workspace, a missing verdict, `BLOCK`, any waiver in a regulated repo, a waiver on a marker or 3.6 path in a marked repo, a conflict; `HEAD^2` equals the reviewed SHA. Still to design at this step: refusing a branch that changes a `verified_sha256` line (6.2) |
+| 3.3 | `crew regulated`, `crew review`, `crew integrate` | Scratch-repo tests: the four marker cases from `orchestrator.md`; 3.4 points 7 and 9; integrate refuses a dirty or stale integration workspace, a missing verdict, `BLOCK`, any waiver in a regulated repo, a waiver on a marker or 3.6 path in a marked repo, a conflict; `HEAD^2` equals the reviewed SHA. Still to design at this step: refusing a branch that changes a value Cramer alone fills (6.2, rule 2) |
 | 3.4 | `crew fetch`, `crew push`, `crew pr`; `gitleaks` pinned by version and SHA-256 in `packages.yaml`, as `cosign` is; `crew pr` passes `--repo <owner>/<repo>` taken from the pinned URL; rules, `push` and `pr` as `prompt` | `tests/crew-push-test.py`, a bare repo as the remote and a stub `gh`: only `cramer/<name>` is ever created; refused: bad name, existing branch, non-merge commit on the first-parent line, CI definition changed, missing `--deploy-check`, a non-lead caller, an extra argument, a remote owner off the list (one differing only in case is accepted), a URL with userinfo, a port or another host, an unknown host key, any non-allowlisted local config key, a planted secret, an LFS path; `gh` is always called with `--repo`; a pre-push hook in the repo does not run; nothing is force-pushed |
 | 3.5 | `security-reviewer` on the `crew` diff | APPROVE |
 | 3.6 | Use, with every push and PR a prompt | Flipping `crew push` to `allow` is **Cramer's own edit** (N2); no step here does it |
@@ -1835,9 +1848,10 @@ packages:
     sha256:          { amd64: "<digest>", arm64: "<digest>" }   # chezmoi's arch names
     verified_sha256: { amd64: "", arm64: "" }   # Cramer's own commit only (6.2)
     signing:
-      issuer: ""               # filled after V16; nothing reads these yet
+      issuer: ""               # filled after V16, by Cramer's own commit; nothing reads these yet
       identity: ""
-    # to add: macos_team_id (step 1.5, V24); min_age_days (with latest mode)
+    # to add: macos_team_id (step 1.5 adds the key empty; V24 fills it, his
+    # own commit); min_age_days (with latest mode)
   cosign:
     version: "<vX.Y.Z>"
     sha256:          { amd64: "<digest>", arm64: "<digest>" }
