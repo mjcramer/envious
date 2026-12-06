@@ -93,7 +93,11 @@ CLAUDE_RULE = re.compile(r"Read\((~|\.|\*\*|//\*\*)(/[A-Za-z0-9._*-][A-Za-z0-9 .
 
 # Must be in permissions.deny whatever the list says. Claude-side agents are
 # not sandboxed; this keeps the Edit tool off crew's gate and run records.
-GUARDS = ["Edit(**/.git/crew/**)"]
+# Both spellings are needed: Claude reads a **/ rule from the session's
+# directory down, and an agent's session starts in its own worktree, beside
+# the main checkout whose .git holds the records. //**/ is anywhere on the
+# machine.
+GUARDS = ["Edit(**/.git/crew/**)", "Edit(//**/.git/crew/**)"]
 
 # Claude is told to read these; a Read deny that covers them breaks it.
 KEPT_FOR_CLAUDE = "~/.claude/projects"
@@ -631,8 +635,10 @@ def bites_suite():
          rewrite(TEMPLATE, before_denies('      "Read(~/.by-hand)",\n')), [only_problems]),
         ("a deny from the floor deleted from the template",
          rewrite(TEMPLATE, without_line('"Bash(git push)"')), [floor_problems]),
-        ("the crew records deny deleted",
+        ("the crew records deny for the session's tree deleted",
          rewrite(TEMPLATE, without_line(GUARDS[0])), [guards_problems]),
+        ("the crew records deny for anywhere deleted",
+         rewrite(TEMPLATE, without_line(GUARDS[1])), [guards_problems]),
         ("a partial that drops the /** of a directory",
          rewrite(PARTIAL, lambda t: t.replace('"Read(%s/**)"', '"Read(%s)"', 1)),
          [derived_problems, only_problems]),

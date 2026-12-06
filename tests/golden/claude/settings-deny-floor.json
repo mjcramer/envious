@@ -82,6 +82,7 @@
   "Bash(tofu destroy *)",
   "Edit(./.env)",
   "Edit(./.env.*)",
+  "Edit(//**/.git/crew/**)",
   "Edit(~/.claude/*.sh)",
   "Edit(~/.claude/CLAUDE.md)",
   "Edit(~/.claude/agents/**)",
