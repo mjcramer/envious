@@ -24,8 +24,8 @@ The contract, as properties:
              can be a secret's value, a URL or a host
   valid      the rendered ~/.claude/settings.json is JSON, and its deny list
              is sorted and without repeats, as it always was. No deny opens
-             with `!`: in the gitignore syntax these rules use, that negates
-             the pattern, and a negated deny is a carve-out
+             with `!` or `./!`: in the gitignore syntax these rules use, that
+             negates the pattern, and a negated deny is a carve-out
   refuses    a list that leaves Claude with no Read(...) deny fails the
              render instead of producing a settings.json that does not parse
   derived    every entry for Claude is in permissions.deny in Claude's
@@ -371,7 +371,7 @@ def valid_problems(source):
     if len(deny) != len(set(deny)):
         problems.append("permissions.deny repeats %s" % sorted({d for d in deny if deny.count(d) > 1}))
     problems += ["%s negates its pattern: a deny must not carve anything out" % d
-                 for d in deny if "(!" in d]
+                 for d in deny if "(!" in d or "(./!" in d]
     raw, _ = render(source)
     if not raw.endswith(b"}\n") or b"\r" in raw:
         problems.append("the rendered file does not end in one newline, or has a carriage return")
@@ -799,7 +799,9 @@ def bites_suite():
         # NotebookEdit sorts between the Edit and the Read rules, where this
         # lands, so it is the negation and not the order that is objected to.
         ("a negated deny in the template",
-         rewrite(TEMPLATE, before_denies('      "NotebookEdit(!~/.x)",\n')), [valid_problems]),        ("a partial that renders nothing for an empty list",
+         rewrite(TEMPLATE, before_denies('      "NotebookEdit(!~/.x)",\n')), [valid_problems]),
+        ("a deny negated behind ./ in the template",
+         rewrite(TEMPLATE, before_denies('      "NotebookEdit(./!.x)",\n')), [valid_problems]),        ("a partial that renders nothing for an empty list",
          rewrite(PARTIAL, lambda t: t.replace("{{- if not $denies -}}", "{{- if false -}}", 1)),
          [refuses_problems]),
         ("a deny from the floor deleted from the template",
