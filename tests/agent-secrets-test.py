@@ -72,9 +72,12 @@ The contract, as properties:
   codex     the same two directions for Codex's permission profiles: every
              entry for Codex is a "deny" in each profile, home paths in its
              filesystem table and globs under ":workspace_roots", and no
-             other deny is there. Skipped, by name, while private_dot_codex/
-             is absent; until then the check itself is exercised on a config
-             made up here in the shape the design drafts
+             other deny is there. Each profile states them itself: one that
+             extends another profile of the file is a fault, because Codex
+             0.172.0 lets a profile extend a built-in base only. Skipped, by
+             name, if private_dot_codex/ is absent; the check itself is always
+             exercised on a config made up here in the shape that ships.
+             tests/codex-config-test.py holds the rest of that config
   bites      each check above fails on a source tree tampered with in the way
              it exists to catch
 
@@ -565,19 +568,22 @@ def deployed_problems(source):
 
 # --------------------------------------------------------------------- codex
 
-def codex_denies(profiles, name, seen=()):
-    """(home denies, workspace denies, problems) in effect in one permission profile.
+def codex_denies(profiles, name):
+    """(home denies, workspace denies, problems) one permission profile states.
 
-    A profile that `extends` another profile of the file starts from that
-    one's denies; a built-in base (":read-only", ":workspace") brings none.
+    Only its own tables count. A built-in base (":read-only", ":workspace")
+    brings no deny, and those are the only bases Codex 0.172.0 lets a profile
+    extend (codex-rs/core/src/config/permissions.rs), so a profile that leans
+    on another profile of the file for its denies has none.
     """
     profile = profiles.get(name)
-    if not isinstance(profile, dict) or name in seen:
-        return set(), set(), ["profile %s extends something that is not there" % name]
+    if not isinstance(profile, dict):
+        return set(), set(), ["permissions.%s is not a table" % name]
     home, workspace, problems = set(), set(), []
     base = profile.get("extends", "")
-    if isinstance(base, str) and base and not base.startswith(":"):
-        home, workspace, problems = codex_denies(profiles, base, seen + (name,))
+    if not isinstance(base, str) or (base and not base.startswith(":")):
+        problems.append("permissions.%s extends %s, which is not a built-in base: its denies "
+                        "have to be its own" % (name, json.dumps(base)))
     filesystem = profile.get("filesystem", {})
     for key, value in filesystem.items():
         if value == "deny":
@@ -613,10 +619,9 @@ def codex_problems(config, entries):
 
 
 def drafted_codex_config(entries):
-    """A config in the shape of the design's appendix A, made from the list.
+    """A config in the shape that ships, made from the list.
 
-    Three profiles, as drafted: one that states the denies, one that extends
-    it, and one on a built-in base that states them again.
+    Three profiles, each on a built-in base and each stating the denies.
     """
     home, workspace = expected_codex(entries)
 
@@ -626,8 +631,8 @@ def drafted_codex_config(entries):
         return tables
     return {"permissions": {
         "envious-read": {"extends": ":read-only", "filesystem": filesystem()},
-        "envious-lead": {"extends": "envious-read",
-                         "filesystem": {"~/.local/state/crew/briefs": "write"}},
+        "envious-lead": {"extends": ":read-only",
+                         "filesystem": dict(filesystem(), **{"~/.local/state/crew/briefs": "write"})},
         "envious-write": {"extends": ":workspace",
                           "filesystem": dict(filesystem(), **{"~/.claude": "read"})},
     }}
@@ -641,7 +646,7 @@ def codex_suite():
     # The check on a made-up config: sound as drafted, and it objects to each
     # way a profile can part from the list.
     sound = drafted_codex_config(entries)
-    report("codex     the check accepts a config in the drafted shape", codex_problems(sound, entries))
+    report("codex     the check accepts a config in the shape that ships", codex_problems(sound, entries))
     home, workspace = (sorted(s) for s in expected_codex(entries))
     cases = []
     for what, change in (
@@ -651,13 +656,17 @@ def codex_suite():
              lambda c: c["permissions"]["envious-read"]["filesystem"][":workspace_roots"].pop(workspace[0])),
             ("a deny that is not on the list",
              lambda c: c["permissions"]["envious-read"]["filesystem"].update({"~/.not-listed": "deny"})),
-            ("a profile that stops extending the one with the denies",
-             lambda c: c["permissions"]["envious-lead"].update({"extends": ":read-only"}))):
+            ("a profile that extends another one instead of stating the denies",
+             lambda c: c["permissions"]["envious-lead"].update(
+                 {"extends": "envious-read", "filesystem": {"~/.local/state/crew/briefs": "write"}})),
+            ("a profile that extends another one and states the denies too",
+             lambda c: c["permissions"]["envious-lead"].update({"extends": "envious-read"}))):
         config = drafted_codex_config(entries)
         change(config)
         if not codex_problems(config, entries):
             cases.append("%s got past the check" % what)
-    report("codex     the check objects to a missing deny, an unlisted one and a lost base", cases)
+    report("codex     the check objects to a missing deny, an unlisted one and a profile "
+           "that extends another", cases)
 
     if not os.path.isdir(os.path.join(REPO, CODEX_DIR)):
         skip("codex     %s/ is absent: no Codex config to hold to the list yet" % CODEX_DIR)
@@ -668,10 +677,12 @@ def codex_suite():
         bad("codex     %s/ is here but this Python (%s) has no tomllib to read its config with"
             % (CODEX_DIR, platform.python_version()))
         return
-    # Written before the Codex config existed: the managed config is expected
-    # as the partial the design names, taking the whole data. If it landed
-    # under another name or takes other data, this call is the line to change.
-    p = chezmoi(REPO, "execute-template", '{{ template "%s" . }}' % CODEX_PARTIAL)
+    # The partial is handed the three things it reads and nothing else, as
+    # private_dot_codex/modify_private_config.toml hands them. The deny tables
+    # do not depend on the first two.
+    p = chezmoi(REPO, "execute-template",
+                '{{ template "%s" (dict "os" .chezmoi.os "keyring" false '
+                '"agent_secrets" .agent_secrets) }}' % CODEX_PARTIAL)
     if p.returncode != 0:
         bad("codex     chezmoi did not render the partial %s: %s" % (CODEX_PARTIAL, stderr_of(p)))
         return

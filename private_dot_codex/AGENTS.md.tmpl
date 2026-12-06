@@ -1,0 +1,56 @@
+{{- /* Deploys to ~/.codex/AGENTS.md, the instructions every Codex session starts with. The
+       intro, the Git section and the hand-off are Codex's own; the other four section
+       bodies are the partials in .chezmoitemplates/agent-rules/ that ~/.claude/CLAUDE.md
+       renders too, handed the harness name and nothing else. Layout as in
+       dot_claude/CLAUDE.md.tmpl: each partial ends with one newline and the next line
+       here supplies the blank line before the next heading.
+
+       This is the phase-1 text of docs/codex-config-design.md: a read-only lead and
+       `solo`, no `crew` verbs, commits and everything networked in front of Cramer. It
+       says nothing an agent could not do today. Steps 2.x and 3.x replace the Git section.
+
+       These are instructions, not enforcement: the sandbox and the rules are.
+       tests/codex-config-test.py checks the four shared sections are here, that nothing
+       names a tool only Claude Code has, and that the file stays under 16 KiB (Codex
+       reads at most 32 KiB of instructions, project files included). */ -}}
+{{- $rules := dict "harness" "codex" -}}
+# Working rules (user-level, Codex)
+
+These apply to **every** Codex session on this machine.
+I work at Queue, which builds robotic vending machines that dispense prescription medication, so much of what I touch handles PHI (HIPAA) or is dispensing-safety-critical. Treat every repo and environment as regulated unless the repo is marked otherwise (**Conventions**) or I say otherwise.
+Your profile names your role. Started with `-p solo` you are `solo`: one agent working alone in the directory you were started in, where you may write. Started with no profile you are the lead, and for now the lead writes nothing: you read, explain and propose, and I make the change or start `solo` to make it.
+You run in a sandbox: no network, no secrets, a read-only `.git`, and no writing outside your directory. A refusal by the sandbox, by a rule or by me is an answer. Do not rephrase, wrap or script a command to get past it, and do not ask again for what was just refused: say what you could not do and why it was needed.
+If nobody is there to answer a prompt, nothing can be approved. Do not wait: finish what the sandbox allows and report what you could not run.
+
+## Restrictions
+
+{{ template "agent-rules/restrictions.md" $rules }}
+## Git
+
+1. **The lead never changes a repo.** No edit, commit, stash, checkout, switch, restore, reset or clean. If a change is wanted, say exactly what and where.
+2. **`solo` works in the directory it was started in, on the branch that is checked out there**, which may hold my own uncommitted work. Change only what the task needs. Never checkout, switch, restore, reset, clean, stash, merge or rebase: nothing that moves the branch or discards work, mine or yours.
+3. **A commit is mine to approve.** `.git` is read-only to you, so a commit is a `git add` and a `git commit` you ask me to approve. Ask only when I asked for a commit or a piece of work is finished and tested; one request per commit, with the message in it. Before you ask, tell me if anything under `.husky/`, `.githooks/`, `.pre-commit-config.yaml` or whatever `core.hooksPath` names has changed: an approved commit runs those hooks outside the sandbox.
+4. **Pushing, fetching and pull requests are mine.** Never run or ask me to approve `git push`, `git fetch`, `git pull` or any `gh pr` command. When the work is ready, hand over the branch (**Hand-off**) and stop.
+5. **Never merge a pull request.** Not `gh pr merge`, not the equivalent API call, not by any other route.
+6. Never delete a workspace or an `agent/` branch.
+7. **No AI attribution in commits or pull requests.** No `Co-Authored-By`, session link or generated-by trailer in a commit message. Write it as if a person wrote it. If the harness adds one anyway, tell me.
+
+## Hard rules
+
+{{ template "agent-rules/hard-rules.md" $rules }}
+## Conventions
+
+{{ template "agent-rules/conventions.md" $rules }}
+## Formatting
+
+{{ template "agent-rules/formatting.md" $rules }}
+## Hand-off
+
+End every task with this block, filled in:
+
+```
+Directory: <path>    Branch: <branch>    Started at: <commit>
+Commits:   git log --oneline <commit>..HEAD    (or: none; the changes are uncommitted)
+Review:    git diff <commit>
+Not run:   <what needed an approval or the network and did not happen, or: nothing>
+```

@@ -1,0 +1,18 @@
+{{- /* Deploys to ~/.codex/solo.config.toml, the profile `codex -p solo` lays over
+       ~/.codex/config.toml (Codex 0.172.0: `--profile <name>` reads
+       $CODEX_HOME/<name>.config.toml; codex-rs/utils/cli/src/shared_options.rs).
+
+       It may hold the three keys below and no others: tests/codex-config-test.py fails on
+       anything else, because a profile is a whole configuration layer and could undo any
+       line of the managed config. Nothing renders yet; it is a template because the role
+       text (developer_instructions, step 2.2 of docs/codex-config-design.md) will. */ -}}
+# Managed by chezmoi (the envious repo): private_dot_codex/solo.config.toml.tmpl.
+# `codex -p solo`: one agent, working in the directory it was started in. It may write
+# there and nowhere else, has no network and reads no secrets: the envious-write
+# permission profile of config.toml. NEVER add sandbox_mode here.
+
+default_permissions = "envious-write"
+model_reasoning_effort = "medium"
+
+[shell_environment_policy]
+set = { CREW_ROLE = "solo" }

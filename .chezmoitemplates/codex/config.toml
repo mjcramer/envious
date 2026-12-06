@@ -1,0 +1,124 @@
+{{- /* The managed part of ~/.codex/config.toml: everything in that file but the [projects]
+       trust entries Codex writes itself, which private_dot_codex/modify_private_config.toml
+       carries over. Called with
+
+         os             .chezmoi.os
+         keyring        true where this machine's chezmoi data says Linux has a keyring
+         agent_secrets  the shared secrets list
+
+       and nothing else, so the only things that vary by machine are the two below that
+       are meant to. Key names and values are those of Codex 0.172.0, read in its source
+       at tag rust-v0.172.0 (codex-rs/config/src/config_toml.rs unless a comment says
+       otherwise). tests/codex-config-test.py holds the rendered file to the posture; the
+       design is docs/codex-config-design.md, section 7.2.
+
+       The deny tables are placed with includeTemplate, not template: chezmoi 2.74.1 runs
+       a modify template without the named templates of .chezmoitemplates/, so a
+       `template` call here fails under the one caller that matters. */ -}}
+# Managed by chezmoi (the envious repo): .chezmoitemplates/codex/config.toml.
+# An edit here is undone by the next `chezmoi apply`. Nothing checks this file between
+# applies yet: until then Codex runs with whatever it holds.
+#
+# NEVER add sandbox_mode or [sandbox_workspace_write], here or in a profile file.
+# Either one puts Codex back on the legacy sandbox, which has none of the deny
+# entries below.
+#
+# Absent on purpose: notify, mcp_servers, model, model_provider, model_providers,
+# oss_provider, openai_base_url, chatgpt_base_url, [otel], [hooks], [plugins],
+# [marketplaces], [profiles], and every proxy setting of a [permissions.*.network]
+# table. Each one runs a command, sends requests somewhere else or opens the network.
+
+approval_policy = "on-request"
+approvals_reviewer = "user"
+# Plain `codex` reads and writes nothing. "envious-lead" from step 3.2 of the design.
+default_permissions = "envious-read"
+model_reasoning_effort = "medium"
+project_doc_fallback_filenames = ["CLAUDE.md"]
+web_search = "disabled"
+# Never "auto", which hides which store was used. A file is covered by the deny on
+# ~/.codex/auth.json; a keyring is only better where the sandbox cannot reach it.
+cli_auth_credentials_store = {{ if or (eq .os "darwin") .keyring }}"keyring"{{ else }}"file"{{ end }}
+# Only the start-up prompt that offers an update. Two things keep Codex from updating
+# itself unasked: features.daemon_auto_start below, so that a plain start launches no
+# background server, and ~/.codex/app-server-daemon/settings.json, which switches that
+# server's updater off however it was started (`codex agents`, an explicit daemon
+# start, one already running).
+check_for_update_on_startup = false
+
+[history]
+persistence = "none"
+
+[features]
+memories = false
+hooks = false
+remote_plugin = false
+# On by default in 0.172.0. With it on, a plain `codex` copies itself into
+# ~/.codex/packages/app-server-daemon, starts a background server from that copy and
+# attaches to it, and that server runs OpenAI's installer on a timer (five minutes
+# after it starts, then hourly) with nobody asked. Neither binary is one the launcher
+# hashed. Off, a plain start runs its server in-process.
+daemon_auto_start = false
+
+[analytics]
+enabled = false
+
+[feedback]
+enabled = false
+
+# What a command the agent runs gets to see: the names in include_only and nothing
+# else. Codex applies these in order (codex-rs/protocol/src/shell_environment.rs,
+# populate_env): inherit, the default excludes (*KEY*, *SECRET*, *TOKEN*), exclude,
+# set, include_only. inherit = "all" is deliberate: "core" keeps eleven names before
+# include_only is read, so TERM, TZ, the XDG_ directories and the toolchain homes
+# listed here could never pass. The allowlist is include_only; exclude repeats what
+# must never be let back in by a later edit to it.
+[shell_environment_policy]
+inherit = "all"
+ignore_default_excludes = false
+include_only = [
+  "HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_*", "TERM", "TMPDIR", "TZ",
+  "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+  "JAVA_HOME", "CARGO_HOME", "RUSTUP_HOME", "GOPATH",
+  "CREW_ROLE",
+]
+exclude = [
+  "SSH_AUTH_SOCK", "GPG_AGENT_INFO", "DBUS_SESSION_BUS_ADDRESS", "DOCKER_HOST",
+  "KUBECONFIG", "XDG_RUNTIME_DIR",
+  "*PASSWORD*", "*PASSWD*", "*CREDENTIAL*", "*AUTH*", "DATABASE_URL",
+]
+set = { CREW_ROLE = "orchestrator" }
+
+[tui]
+notifications = ["agent-turn-complete", "approval-requested"]
+notification_method = "auto"
+terminal_title = ["spinner", "project", "git-branch"]
+
+# The permission profiles. Each states its own network table and both deny tables,
+# rendered from .chezmoidata/agent-secrets.yaml; `extends` names a built-in base and
+# never another profile here. On Linux Codex finds the files a ** deny covers by
+# scanning each workspace root when a command starts. glob_scan_max_depth is left
+# unset on purpose: set, it would stop the scan at that depth and leave a deeper
+# .env readable. The cost is one start-up warning about unbounded ** on Linux.
+
+[permissions.envious-read]
+description = "Read everything but secrets, write nothing, no network."
+extends = ":read-only"
+
+{{ includeTemplate "agent-secrets/codex-deny-tables" (dict "profile" "envious-read" "agent_secrets" .agent_secrets) }}
+[permissions.envious-lead]
+description = "The lead: read-only plus its briefs directory, no network."
+extends = ":read-only"
+
+{{ includeTemplate "agent-secrets/codex-deny-tables" (dict "profile" "envious-lead" "agent_secrets" .agent_secrets "extra" (dict
+    "~/.local/state/crew/briefs" "write")) }}
+[permissions.envious-write]
+description = "Write inside the workspace only, no network, no secrets."
+extends = ":workspace"
+
+# The read entries stay read-only even when the workspace is the home directory.
+{{ includeTemplate "agent-secrets/codex-deny-tables" (dict "profile" "envious-write" "agent_secrets" .agent_secrets "extra" (dict
+    "~/.claude" "read"
+    "~/.codex" "read"
+    "~/.config/crew" "read"
+    "~/.local/bin" "read"
+    "~/.local/state/codex-launch" "read")) -}}

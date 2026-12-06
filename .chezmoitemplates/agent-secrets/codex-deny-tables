@@ -1,0 +1,68 @@
+{{- /* Codex's spelling of the shared secrets list (.chezmoidata/agent-secrets.yaml) for one
+       permission profile of ~/.codex/config.toml: the profile's network table, its
+       filesystem table and the globs under ":workspace_roots". Called once per profile with
+
+         profile        the profile's name
+         agent_secrets  the list, and nothing else of the machine's data
+         extra          optional: path -> "read" or "write", this profile's own entries
+
+       so the output cannot vary by machine. Every profile gets the same denies, written out
+       in full. None is left to `extends`: a deny that failed to inherit would fail silently.
+
+       The network table is here, and not in the caller, for the same reason: a profile
+       cannot be given the denies without also being told, in so many words, that it has no
+       network.
+
+       A home path keeps its ~/ spelling. Codex 0.172.0 accepts a filesystem key that is
+       absolute, starts with ~/ or is a :special token, and refuses a ~/ key when it knows
+       no home directory (codex-rs/core/src/config/permission_path.rs, absolute_path(), read
+       at tag rust-v0.172.0). A directory and a file are spelled alike: an exact path denies
+       what is under it.
+
+       `extra` shares the filesystem table because TOML allows a table to be opened once.
+       An extra entry may not be a deny (those come from the list, so the parity test can
+       hold them to it) and may not name a path the list denies.
+
+       No deny at all is a failure, not an empty table. Change the derivation here and in
+       expected_codex() of tests/agent-secrets-test.py together. */ -}}
+{{- $paths := list -}}
+{{- $globs := list -}}
+{{- range concat .agent_secrets.home .agent_secrets.workspace -}}
+{{-   if ne (len (pick . "path" "glob")) 1 -}}
+{{-     fail (printf "agent-secrets: an entry needs exactly one of path and glob, got %s" (toJson .)) -}}
+{{-   end -}}
+{{-   if has "codex" (get . "tools" | default (list "claude" "codex")) -}}
+{{-     if hasKey . "glob" -}}
+{{-       $globs = append $globs .glob -}}
+{{-     else -}}
+{{-       $paths = append $paths .path -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- if or (not $paths) (not $globs) -}}
+{{-   fail "agent-secrets: the list gives Codex no home path or no workspace glob to deny" -}}
+{{- end -}}
+{{- $extra := get . "extra" | default dict -}}
+{{- range $path, $access := $extra -}}
+{{-   if not (has $access (list "read" "write")) -}}
+{{-     fail (printf "agent-secrets: the extra entry %s of profile %s must be read or write, got %s" $path $.profile (toJson $access)) -}}
+{{-   end -}}
+{{-   if has $path $paths -}}
+{{-     fail (printf "agent-secrets: the extra entry %s of profile %s is a path the list denies" $path $.profile) -}}
+{{-   end -}}
+{{- end -}}
+[permissions.{{ .profile }}.network]
+enabled = false
+
+[permissions.{{ .profile }}.filesystem]
+{{- range $path := keys $extra | sortAlpha }}
+{{ $path | toJson }} = {{ get $extra $path | toJson }}
+{{- end }}
+{{- range $paths | uniq | sortAlpha }}
+{{ . | toJson }} = "deny"
+{{- end }}
+
+[permissions.{{ .profile }}.filesystem.":workspace_roots"]
+{{- range $globs | uniq | sortAlpha }}
+{{ . | toJson }} = "deny"
+{{- end }}
