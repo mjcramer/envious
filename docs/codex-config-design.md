@@ -1127,12 +1127,17 @@ an IDE's.
 ### 6.4 What is cheap to change later, and what is not
 
 - **Cheap:** any rule, the secret list, the environment allowlist, effort
-  levels, D4, the retention period, `min_age_days`, `hold` to `latest`, the
-  config-key allowlist, the push-owner list, adding a role.
+  levels, D4, the retention period, `min_age_days`, the config-key allowlist,
+  the push-owner list, adding a role. A word in one of the launcher's refusal
+  sets is a small edit that goes through the gate. What the digest covers is
+  cheap too: a change only means every machine runs the self-test again.
+- **No longer one line:** `hold` to `latest`. It needs the mode built, the
+  signature check in the installer and probe-before-switch (6.2).
 - **Expensive:** the partial layout once the Claude files render from it; the
   role ids (they are in branch names and profile file names); the `crew` verb
   names and the layout under `.git/crew/`; `priv_git()`'s contract, once verbs
-  depend on it.
+  depend on it; the probe record's file name and its four required keys, which
+  the launcher and the self-test both depend on.
 - **A template error fails closed:** `chezmoi apply` stops at that file and the
   previous `~/.codex/config.toml` stays.
 
@@ -1173,7 +1178,7 @@ with the hooks he would get committing himself.
 | 1.3 | `agent-secrets.yaml`; the new paths on the Claude side; `Edit(**/.git/crew/**)` deny | 7.1. Gate |
 | 1.4 | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | 7.2. Gate |
 | 1.5 | Self-test script; the launcher changes it brings; the gate rules for the pins in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune` | 7.3 and 7.4. Gate. Merges with 1.2 |
-| 1.6 | Probes on a logged-in machine, scratch repos, synthetic data: the regulated-use list and the phase-2 list (section 9); results appended here | Every probe answered. The R-list results go to `security-reviewer` before any regulated-repo use. A failure returns to design; V13's fallback returns to review. V16 passing fills the identity fields, after which `mode: latest` is a one-line change |
+| 1.6 | Probes on a logged-in machine, scratch repos, synthetic data: the regulated-use list and the phase-2 list (section 9); results appended here | Every probe answered. The R-list results go to `security-reviewer` before any regulated-repo use. A failure returns to design; V13's fallback returns to review. V16 passing fills `packages.codex.signing`; `latest` mode still has to be built before it can be switched on (6.2) |
 
 Sections 7.1 to 7.4 are the specification for steps 1.3 to 1.5. Items marked
 **(review)** are requirements from the security reviews of step 1.2; items
@@ -1450,10 +1455,14 @@ answer is the edit in the last column.
 | N2 | `crew push`: prompt or allow | `prompt`. The flip is his own edit to `envious.rules` | One word in one rule |
 | N3 | PRs | Every PR is a prompt | `crew pr` to `allow`, with the yes asked in conversation as on the Claude side |
 | N4 | May the lead waive the gate | Not in a regulated repo: every branch is reviewed. A recorded waiver only where the repo is marked not regulated | One condition in `crew integrate` |
-| N5 | `cosign` | Required; pinned in `packages.yaml` | None offered: without it `latest` mode cannot run |
+| N5 | `cosign` | Required; pinned in `packages.yaml`, unverified, and read by nothing until `latest` is built | None offered: without it `latest` mode cannot run |
 | N6 | `docs/` deploying to `~/docs` | `docs` added to `.chezmoiignore`; the files already deployed are named one by one in `.chezmoiremove`, never the directory, which may hold his own files (step 1.4) | Drop both |
 | N7 (new) | Web search inside Codex | Off | `web_search = "cached"` once V22 passes |
 | N8 (new) | Which GitHub owners `crew push` may push to | The list starts empty, so `crew push` refuses until he names them (his user, the work organisation). Owners are matched exactly, case-insensitively. The list lives in the read-only `~/.config/crew/config.toml` | Chezmoi data that renders that file |
+| N9 (rev 4) | `codex mcp logout <name>` through the launcher | **Not at the conservative position:** as built it passes. It removes a stored MCP credential and adds nothing, and the reviews ruled only on `mcp add`, `remove` and `login`. The stricter answer is to refuse it, since phase 1 manages no MCP server. The built behaviour stands until he answers | One word in `REFUSED_VERBS` and one test line, through the gate |
+| N10 (rev 4) | Which Codex version he verifies and holds | 0.172.0: it is the pin, the launcher's lists were read from its source, and it was the newest stable release at least 7 days old on 2026-12-05. Nothing installs on Linux until he has verified one | Another version is a version bump (7.4) |
+| N11 (rev 4) | macOS runs the cask's version, which Homebrew moves; the launcher's lists and the source reading are for one version | The self-test fails when the binary's version is not the one the lists were read from (7.3, check 14). After a `brew upgrade`, Codex on the Mac refuses to start until the version-bump steps are done for that version. If the cask is already past 0.172.0, that is the state right after the merge | Rely on the help comparison alone on macOS and accept that hidden items are unread for that version; or install the held release on macOS as on Linux, a new installer path with its own review |
+| N12 (rev 4) | `HTTPS_PROXY`, `ALL_PROXY`, `SSL_CERT_FILE`, `RUST_LOG` in the environment Codex starts with | Refused: step 1.5 adds the four names to `REFUSED_ENVIRONMENT_NAMES`. A proxy or a certificate file puts the traffic in front of someone else, and trace-level logs could write prompts, possibly with PHI, to disk | If Queue's network needs a proxy or a private CA, he says so and those names pass; `RUST_LOG` could pass at `info` and above |
 
 ## 9. Risks, probes and the compliance checklist
 
@@ -1470,13 +1479,27 @@ answer is the edit in the last column.
 6. **Transcripts on disk** (3.5): session files exist while resume does.
 7. **Two leads, one integration workspace.** `crew integrate`'s clean-and-at-tip
    check stops the second one.
-8. **Templating the Claude files** while the Claude team is being merged: the
-   role steps wait for that merge.
+8. **Templating the Claude files**: the Claude team merge has landed, so the
+   role steps template the text on `main`; a later edit to a role file before
+   step 2.2 moves that baseline.
 9. **The secret list is a deny list.** A credential file nobody listed is
    readable. The alternative, a read allowlist (`:minimal` plus the workspace),
    is the stronger design and breaks most toolchains; not proposed.
+10. **The launcher's lists are a denylist read from one version's source.** A
+    new flag or a hidden subcommand passes until someone reads it. Mitigation:
+    the help comparison and the version check in the self-test, and the source
+    reading at each bump (7.4). The reviewer notes that an allowlist of
+    subcommands would be stronger and becomes workable once 1.5 knows which
+    flags take values.
+11. **The self-test is the only thing that makes `codex` start.** A fault that
+    fails closed takes Codex away; one that passes wrongly writes a record for
+    a setup nobody probed. Mitigation: its own tests against a stand-in
+    binary, including "no record on any `FAIL`", and the gate.
 
 **Raised with the reviewer, and what is still open**
+
+- Everything marked **(design)** in 7.1 to 7.3, the change of probe order in
+  6.2 and N9 to N12 are new in revision 4 and have not been reviewed.
 
 - The `pushInsteadOf` conflict (3.4, point 3): accepted, with the URL-parsing,
   owner-matching and host-key conditions now in 3.4.
@@ -1519,6 +1542,9 @@ repo, **P2** phase 2, **P3** phase 3.
 | V23 | Does `gh pr view <non-GitHub URL>` make an outbound request? No `gh` command is allowed now; this matters only if a `gh` read is ever proposed for `allow` | before any such rule |
 | V24 | The Team ID on the cask's binary, cross-checked against another OpenAI-signed app before it is pinned | R on macOS |
 | V25 | From the environment `crew` builds: does a headless `codex` find the login, does `git push` authenticate with the key file and no agent, does `gh` find its token? | P3 |
+| V26 | What does Codex itself write into `config.toml` in an ordinary session besides `[projects]` (a model choice, notices, tooltip counters)? Whatever it writes changes the launcher's digest, so the next start is refused, and the modify template drops it at the next apply. A table to leave out is a named exclusion in both, through the gate | before the 1.2 and 1.5 PR is relied on |
+| V27 | Where `app-server daemon enable-remote-control` keeps its setting; what the daemon's update handoff does; whether either can happen without a subcommand the launcher refuses | R |
+| V28 | Does the binary accept a bare `--` as the value of a value-taking flag? If it does, flags after it reach Codex unread by the launcher | step 1.5 |
 
 Also unconfirmed: whether custom prompts still exist (the design uses a skill);
 the full `tui.status_line` id list; whether `/etc/codex/requirements.toml` is
@@ -1536,7 +1562,8 @@ release workflow computes one [S28]).
 4. No use of content for training.
 5. Data residency, if Queue has a requirement.
 6. Feedback uploads, analytics and cloud tasks are off (the config sets the
-   first two; the third is a matter of not using it).
+   first two; the launcher refuses the `cloud` subcommand, which stops an
+   accident and not a binary run by its path).
 7. The local retention period for run records and session files (14 days
    assumed).
 
@@ -1557,8 +1584,11 @@ project_doc_fallback_filenames = ["CLAUDE.md"]
 commit_attribution  = ""
 web_search          = "disabled"
 cli_auth_credentials_store = "keyring"   # rendered "file" where no keyring; never "auto"
-check_for_update_on_startup = false
+check_for_update_on_startup = false      # confirm the name against the pinned version (7.2)
 # developer_instructions = """<the orchestrator text, Codex variant (step 3.2)>"""
+# Absent on purpose, and the config test says so (7.2): notify, mcp_servers,
+# model_provider(s), openai_base_url, chatgpt_base_url, an [otel] exporter,
+# [hooks], [plugins], [marketplaces]. The daemon's setting is not settled (7.2).
 
 [history]
 persistence = "none"
@@ -1566,6 +1596,7 @@ persistence = "none"
 [features]
 memories = false
 hooks    = false
+remote_plugin = false                    # if the pinned version has it (7.2)
 
 [analytics]
 enabled = false
@@ -1659,28 +1690,32 @@ set = { CREW_ROLE = "engineer" }
 # DRAFT
 agent_secrets:
   home:
-    - { path: "~/.ssh" }                       # tools default to [claude, codex]
-    - { path: "~/.claude/projects", tools: [codex] }
+    - { path: "~/.netrc" }                     # a file; tools default to [claude, codex]
+    - { path: "~/.ssh", dir: true, claude: ["Read(**/.ssh/**)"] }
+    - { path: "~/.claude/projects", dir: true, tools: [codex] }
   workspace:
-    - { glob: "**/.env" }
+    - { glob: "**/.env", claude: ["Read(./.env)"] }
 ```
 
-`.chezmoidata/packages.yaml`, additions:
+`.chezmoidata/packages.yaml`, the shape step 1.2 built. The real file holds
+the 0.172.0 and v3.1.6 pins and the verification steps as a comment:
 
 ```yaml
-# DRAFT. No values here are real.
+# Shape only. No values here are real.
 packages:
   codex:
-    mode: hold                 # hold | latest
-    version: "<verified by hand>"
-    sha256: { x86_64: "<digest>", aarch64: "<digest>" }
-    min_age_days: 7
-    issuer: ""                 # filled after V16
-    identity_prefix: ""        # filled after V16
-    macos_team_id: ""          # filled after V24
+    mode: hold                 # the only mode built; any other value is refused
+    version: "<x.y.z>"
+    sha256:          { amd64: "<digest>", arm64: "<digest>" }   # chezmoi's arch names
+    verified_sha256: { amd64: "", arm64: "" }   # Cramer's own commit only (6.2)
+    signing:
+      issuer: ""               # filled after V16; nothing reads these yet
+      identity: ""
+    # to add: macos_team_id (step 1.5, V24); min_age_days (with latest mode)
   cosign:
-    version: "<pinned>"
-    sha256: { x86_64: "<digest>", aarch64: "<digest>" }
+    version: "<vX.Y.Z>"
+    sha256:          { amd64: "<digest>", arm64: "<digest>" }
+    verified_sha256: { amd64: "", arm64: "" }
 ```
 
 ### B. Rules (`private_dot_codex/rules/envious.rules.tmpl`)
@@ -1821,7 +1856,11 @@ cat ~/.git-credentials                 blocked   permission profile
 ## 11. Sources
 
 Fetched 2026-12-05. `learn.chatgpt.com` is where `developers.openai.com/codex`
-redirects.
+redirects. [S1] was fetched again on 2026-12-06 for the keys cited in 7.2 and
+7.3 (`check_for_update_on_startup`, `features.hooks`, `features.remote_plugin`,
+`[plugins]`, `[marketplaces]`, the `tui.*` list); it describes the current
+release, not 0.172.0. Facts about step 1.2 are from
+`agent/craft-engineer/codex-install-launcher` at 84e700b.
 
 - [S1] Config reference: https://learn.chatgpt.com/docs/config-file/config-reference
 - [S2] Advanced config: https://learn.chatgpt.com/docs/config-file/config-advanced
