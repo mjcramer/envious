@@ -1179,9 +1179,11 @@ can only make the installer skip, wait or refuse:
   metadata again, starting from the root built into the binary (inferred;
   V30).
 - Exit 0 is the only pass. Anything else refuses the release for this run
-  with cosign's last line, sanitised, and exit 1; nothing is recorded, so the
-  next check tries again. A network fault while cosign fetches Sigstore's
-  metadata looks the same and costs one failed apply.
+  with cosign's last line, sanitised. The installer itself exits 0 and
+  leaves the refusal in `last_attempt`, for `selftest-codex` to report
+  after it has checked `current` (below; A6). No result is kept against the
+  release, so the next check tries again. A network fault while cosign
+  fetches Sigstore's metadata looks the same and costs one failed apply.
 - After a pass the installer reads the bundle again: `integratedTime` must be
   at least `min_age_days` ago, and the hash in the log entry must be the
   archive's. Then it unpacks, as built.
@@ -1208,8 +1210,9 @@ find out.
 **The script as built** (`.chezmoiscripts/run_after_install-codex.py.tmpl`,
 Python, Linux only: it renders empty on macOS). This is `hold` mode with
 Cramer's own verification, and it is what runs until step 1.7. It is
-`run_after_`, so it runs on every apply. In order; "refuse" is exit 1, and
-every refusal leaves `~/.local/share/codex` as it was:
+`run_after_`, so it runs on every apply. In order; "refuse" is exit 1 as
+built, which stops the apply before the self-test and changes at step 1.5
+(A6, below), and every refusal leaves `~/.local/share/codex` as it was:
 
 1. An architecture other than `amd64` or `arm64` has no Linux release: one
    line, exit 0.
@@ -1302,11 +1305,47 @@ than two:
    configuration as they are now. The directory is kept, so when a ruling
    changes either, the next apply checks it again without a download.
 5. **Fail** (any other exit): a probe failed on the new binary. `current`
-   stays, one line, exit 1, and the result is recorded the same way so that
-   the 190 MB is not fetched again until something changes.
+   stays, one line, and the result is recorded the same way so that
+   the 190 MB is not fetched again until something changes. **The installer
+   still exits 0** (next paragraph).
 6. A machine with nothing installed takes the baseline version first (above)
    through the same steps. If that is held or fails there is no Codex on the
    machine, which is the state today.
+
+**A candidate that fails must not cost the check of `current`** (review of
+revision 5, A6). The two after-scripts run in name order, `install-codex`
+then `selftest-codex`, and chezmoi stops at the first script that exits
+non-zero: the later one does not run (ran, chezmoi 2.74.1, two scratch
+scripts). As first drafted, a candidate that failed verification or a probe
+made the installer exit 1, and the self-test of the version actually in use
+was skipped in that apply; if the same apply had changed the configuration,
+`current` was left without a record and Codex refused to start, for a
+release it was not even running. So:
+
+- **The installer exits 0 on every outcome that is about a candidate**:
+  unreachable, withdrawn, too young, unverifiable, `cosign` missing or
+  unvouched, a bad archive, held, failed. It prints its one line and writes
+  the outcome into `install.json` (`last_attempt`: the version, the result,
+  the reason, the time). It exits non-zero only when it cannot write that
+  state.
+- **`selftest-codex` runs next, always, and checks `current` first.** Then
+  it reads `last_attempt`, and if this apply's attempt ended in a refusal or
+  a failure it prints the line again and exits 1. The apply still ends in an
+  error for a release that failed; it ends there after `current` has been
+  checked and has its record.
+- **Step 1.5 makes the same change to the installer as built**, whose
+  refusals (a malformed pin, a directory in the way, a bad checksum, a
+  hostile archive) exit 1 today. It is the one change 1.5 makes to the
+  installer.
+- **What a remembered result suppresses.** A `held` or `failed` result
+  kept for a candidate suppresses the download of that archive and nothing
+  else. It never suppresses the check of `current`. And the two are
+  re-checked differently, from the copy already on disk: a held candidate
+  when the lists or the configuration change, since its findings cannot
+  change otherwise; a failed one at every check interval, since a probe
+  can fail for a reason outside the release (`bwrap`, AppArmor, a full
+  disk). The second half is my reading of the review's "a `failed` record
+  suppresses the download, never the re-check".
 
 Only the installer writes `current`, and only the checker writes probe
 records. The way back from a bad upgrade is `mode: hold` with the earlier
@@ -1946,7 +1985,7 @@ with the hooks he would get committing himself.
 | 1.2 **built, not merged** (`agent/craft-engineer/codex-install-launcher`, 84e700b) | `bubblewrap`, the `cosign` pin, `packages.codex` in `hold` mode with `verified_sha256`, the install script, the launcher | `tests/codex-install-test.py`, synthetic releases on a local server, 369 checks passing at 84e700b. Installer: holds while unverified, installs, repeats, upgrades, refuses hostile archives, offline, the AppArmor advice (6.2). Launcher: probes, digest tracking, `bwrap`, flags, variables, project, rules (6.3). **Not built:** the `latest`-mode cases of revision 3 (bad signature, missing bundle, missing `cosign`, a release 3 days old, a prerelease, a replaced asset) wait for `latest`; the probe run and the record are step 1.5. Merges with 1.5 |
 | 1.3 **on `main`** (08b33e7) | `agent-secrets.yaml`; `settings.json` as a template rendering the `Read(...)` denies from it; the two `.git/crew` `Edit` denies | 7.1. The `//**/` follow-up is being built separately |
 | 1.4 **built, reviewed, being amended** (`agent/craft-engineer/codex-managed-config`, 29e5d15 when read) | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; the daemon's settings file; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | 7.2. Gate. The `latest` change asks nothing new of it; its review's findings are in 7.2 and its open item is N21 |
-| 1.5 | The checker (`codex-selftest`) and the after-script that runs it; the launcher changes it brings, including the record's fifth key, `--launcher-probe-key <binary>` and `--launcher-status`; the decisions of 2026-12-06 (N9, N12 to N15); what the review of step 1.4 requires (`--no-daemon`, `agents` and another `HOME` refused, the daemon's settings file in the digest, checks 21 to 23, probes V35 to V38); the gate rules in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune`. The installer is not touched: it stays `hold`, as built | 7.3 and 7.4. Gate, which is also the whole-branch code review of 1.2 that 84e700b has not had. Merges with 1.2 |
+| 1.5 | The checker (`codex-selftest`) and the after-script that runs it; the launcher changes it brings, including the record's fifth key, `--launcher-probe-key <binary>` and `--launcher-status`; the decisions of 2026-12-06 (N9, N12 to N15); what the review of step 1.4 requires (`--no-daemon`, `agents` and another `HOME` refused, the daemon's settings file in the digest, checks 21 to 23, probes V35 to V38); the gate rules in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune`; the launcher's floor file and its test (6.2, rule 6). The installer stays `hold`, as built, with one change: a refusal is recorded and reported by `selftest-codex` after `current` has been checked, and no longer stops the apply before it (A6) | 7.3 and 7.4. Gate, which is also the whole-branch code review of 1.2 that 84e700b has not had. Merges with 1.2 |
 | 1.6 | Probes on a logged-in machine, scratch repos, synthetic data: the regulated-use list and the phase-2 list (section 9); results appended here | Every probe answered. The R-list results go to `security-reviewer` before any regulated-repo use. A failure returns to design; V13's fallback returns to review. V30 is what step 1.7 waits for |
 | 1.7 (revision 5) | `latest` mode in the installer, Linux: discovery from the tag list, the installer's own `cosign` held to its pin, verification, the age from the bundle, the pre-switch check, `current` moved only on a pass, held and failed results remembered, the one-line messages; `hold` on the same path; `packages.codex` gains `min_age_days`, `check_interval_hours`, `skip` and `signing.repository`, loses `sha256` and `verified_sha256`, and its default mode becomes `latest`; the `packages.yaml` comments corrected; `make codex-update` | 6.2. `tests/codex-install-test.py`, synthetic releases, a stand-in `cosign` and a stand-in checker, all offline: the cases revision 3 listed (bad signature, missing bundle, missing or unvouched `cosign`, a release 3 days old, a prerelease, a replaced asset) and the new ones (a `cosign` whose hash is not the pin; a tag list naming an older version; a release withdrawn after the tag list was read; a patch release that replaces the candidate; a bundle whose time differs before and after verification; a version in `skip`; a held version passed over and the next older one taken; a held version checked again without a download once the lists change; a pass that the launcher does not confirm, with `current` put back; nothing installed and the baseline taken first; an inherited `SIGSTORE_ROOT_FILE` or `TUF_ROOT` that does not reach `cosign`; API answers 403 and 429). Then one real install on a machine of Cramer's, his to run. Gate |
 | 1.8 (revision 5; optional, N18) | macOS: the installer adopts the cask's package into `~/.local/share/codex/` after the Team ID check and the delay, and the launcher runs `current` there as on Linux | 6.2. Tests with a stand-in Caskroom; V33 and a real run on his Mac. Gate |
@@ -2249,7 +2288,14 @@ switch (6.2, step 3).
   on 2.74.1): `codex-selftest` and `install-codex-selftest` both run *before*
   `install-codex`, which would probe the old binary and leave the new one
   without a record. `selftest-codex` runs after it. `make codex-selftest`
-  runs the same file with `--full`.
+  runs the same file with `--full`. **The after-script does two things, in
+  this order** (review of revision 5, A6; 6.2): it runs the checker on
+  `current`; then it reads the installer's `last_attempt` and, if this
+  apply's install attempt was refused or failed, prints that line and exits
+  1. Because chezmoi stops at the first failing script (ran), the installer
+  never exits non-zero over a candidate, so this script always runs. Until
+  step 1.7 there is no `install.json`; step 1.5 has the as-built installer
+  write the one field.
 - **Held, and what is remembered.** A finding is either an item nobody has
   judged (checks 1, 2, 3, 6, 18 and 19 say which) or a failure (everything
   else). Only unjudged items: exit 3. Any failure: exit 1. On either, the
