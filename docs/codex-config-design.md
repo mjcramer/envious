@@ -1005,7 +1005,9 @@ in the order `main()` makes them:
 1. **Binary.** Found at a rendered absolute path, never by `PATH`:
    `~/.local/share/codex/current/bin/codex` on Linux, Homebrew's `bin/codex` on
    macOS (`/opt/homebrew` on arm64, `/usr/local` on amd64). Missing: refuse.
-2. **`config.toml`** under `$CODEX_HOME` (default `~/.codex`) must parse.
+2. **`config.toml`** under `$CODEX_HOME` (default `~/.codex`): one that does
+   not parse refuses. **A missing one does not**; it is read as an empty
+   configuration (read).
 3. **Arguments** (table below).
 4. **Environment** (table below).
 5. **`bwrap`** (Linux): the first `bwrap` on `PATH` must resolve to
@@ -1016,9 +1018,14 @@ in the order `main()` makes them:
    taken by basename, is `git`, `gh`, `crew`, a shell or interpreter, a build
    tool or package manager, or a command that runs the command named in its
    arguments (`env`, `sudo`, `xargs`, `timeout` and the like; the set is
-   `DANGEROUS_COMMANDS`). A rule with no `decision` counts as `allow`. A rule
-   or a file that cannot be read as plain literals refuses. Other rules files
-   are not judged here; they are in the digest.
+   `DANGEROUS_COMMANDS`). A rule with no `decision` counts as `allow`. A
+   `prefix_rule(...)` call that cannot be read as plain literals refuses, and
+   so does a file that does not parse. Other rules files are not judged here;
+   they are in the digest. **What this check does not judge (C4; ran):** an
+   `allow` on a command outside that set, so one on `curl`, `cat`, `ssh`,
+   `docker`, `find` or `kubectl` passes; and a rule not spelled as a direct
+   `prefix_rule(...)` call, so an aliased one (`r = prefix_rule; r(...)`)
+   passes unread. Check 16 of 7.3 and N14 are the answer to both.
 7. **Project** (3.6): refuse when the working directory (the last `-C`/`--cd`,
    else the current one), any directory above it, or the main checkout of its
    linked worktree is marked trusted **and** a `.codex` exists at or above it,
@@ -1056,6 +1063,14 @@ signs in is N1's question, not the launcher's); `logout`, `exec`/`e`, `review`,
 forms `features list`, `mcp list`, `mcp get`, `plugin list`,
 `plugin marketplace list`.
 
+**That list is not everything that passes (C4).** The launcher refuses by
+word, so a subcommand in no refused set goes through. `agents`, `app`,
+`archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts` and
+`migrate-nfs-db` exist at the tag (source), and nobody has ruled on them. Six
+were put through the launcher and all passed: `agents`, `app`, `archive`,
+`delete --force <uuid>`, `debug clear-memories`, `migrate-nfs-db` (ran). Step
+1.5 closes this (7.3, check 2; N15).
+
 **`mcp logout` passes, and nobody ruled on it** (N9). The review's list of
 `mcp` verbs to refuse was `add`, `remove`, `login`; the test suite asserts
 `mcp logout <name>` launches.
@@ -1091,8 +1106,10 @@ Those four keys are required and must agree with the file's name; a writer may
 add others and the launcher ignores them. `codex --launcher-probe-key`, alone
 on the command line, prints `binary`, `binary_sha256`, `config_sha256` and
 `record` (the path) as JSON and starts nothing, so the writer never recomputes
-a hash. It needs a binary and a `config.toml` that parses, and exits 126
-without them.
+a hash. It exits 126 with no binary, or with a `config.toml` that does not
+parse. With no `config.toml` at all it answers, and the key is then the hash
+of an empty configuration (ran); the self-test has to treat that case as a
+failure itself (7.3).
 
 - **Binary hash:** of the real binary's bytes, symlinks resolved. Cached in
   `~/.local/state/codex-launch/binary-hash.json` against path, size, mtime,
