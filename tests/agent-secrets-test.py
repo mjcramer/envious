@@ -33,7 +33,12 @@ The contract, as properties:
   only       every Read(...) deny there comes from the list: one added to the
              template by hand fails here, and so does an entry kept to Codex
              that reaches Claude anyway
-  floor      permissions.deny is exactly settings-deny-floor.json: every
+  rooted     every Read(**/<name>) deny has Read(//**/<name>) beside it.
+             Claude reads a **/ rule from the session's directory down, and an
+             agent's session starts in a worktree beside the main checkout, so
+             the **/ rule alone leaves the checkout's own .env readable from
+             there. //**/ is the name anywhere on the machine
+  floor     permissions.deny is exactly settings-deny-floor.json: every
              Bash, Edit and Read deny that ships, one per line. A deny cannot
              go missing unnoticed, whether it was typed into the template or
              came from the list, and a new one is not shipped until its line
@@ -391,6 +396,14 @@ def only_problems(source):
             for r in sorted(got - want)]
 
 
+def rooted_problems(source):
+    deny, err = load_deny(source)
+    if err:
+        return [err]
+    return ["%s stops at the session's directory and Read(//%s is not beside it" % (d, d[len("Read("):])
+            for d in deny if d.startswith("Read(**/") and "Read(//" + d[len("Read("):] not in deny]
+
+
 def refuses_problems(source):
     """The partial on lists that give Claude nothing: it must fail, and say why."""
     problems = []
@@ -649,6 +662,7 @@ def render_suite():
     report("valid     the rendered settings.json is JSON with a sorted deny list", valid_problems(REPO))
     report("derived   every entry for Claude is denied in Claude's spelling", derived_problems(REPO))
     report("only      every Read(...) deny comes from the list", only_problems(REPO))
+    report("rooted    every Read(**/...) deny has its //**/ spelling beside it", rooted_problems(REPO))
     report("refuses   a list with nothing for Claude fails the render", refuses_problems(REPO))
     with open(FLOOR, encoding="utf-8") as fh:
         floor = json.load(fh)
@@ -707,6 +721,21 @@ def bites_suite():
          rewrite(DATA, lambda t: t.replace('{ path: "~/.ssh", dir: true,',
                                            '{ path: "~/.ssh", dir: true, tools: [codex],', 1)),
          [floor_problems, shaped_problems]),
+        ("a glob's //**/ spelling removed",
+         rewrite(DATA, lambda t: t.replace(', "Read(//**/.env)"', "", 1)),
+         [floor_problems, rooted_problems]),
+        ("a glob's only claude: rule, the //**/ one, removed",
+         rewrite(DATA, lambda t: t.replace(', claude: ["Read(//**/*.key)"]', "", 1)),
+         [floor_problems, rooted_problems]),
+        ("a //**/ spelling narrowed to the home directory",
+         rewrite(DATA, lambda t: t.replace('"Read(//**/id_rsa*)"', '"Read(~/**/id_rsa*)"', 1)),
+         [floor_problems, rooted_problems]),
+        ("the //**/ spelling of the .ssh rule removed",
+         rewrite(DATA, lambda t: t.replace(', "Read(//**/.ssh/**)"', "", 1)),
+         [floor_problems, rooted_problems]),
+        ("a new glob with no //**/ spelling",
+         rewrite(DATA, lambda t: t.replace("  workspace:\n", '  workspace:\n    - { glob: "**/.x" }\n', 1)),
+         [floor_problems, rooted_problems]),
         ("a Read deny added to the template by hand",
          rewrite(TEMPLATE, before_denies('      "Read(~/.by-hand)",\n')), [only_problems]),
         # NotebookEdit sorts between the Edit and the Read rules, where this
@@ -760,9 +789,9 @@ def bites_suite():
          rewrite(PARTIAL, lambda t: t + '{{- if lookPath "no-such-tool" }},{{ end -}}\n'),
          [plain_problems]),
     ]
-    every = [shaped_problems, valid_problems, derived_problems, only_problems, floor_problems,
-             guards_problems, keeps_problems, portable_problems, plain_problems, sole_problems,
-             refuses_problems]
+    every = [shaped_problems, valid_problems, derived_problems, only_problems, rooted_problems,
+             floor_problems, guards_problems, keeps_problems, portable_problems, plain_problems,
+             sole_problems, refuses_problems]
     untouched = stage(lambda root: None)
     report("bites     an untouched copy of the sources fares as the sources do",
            ["%s tells the copy from the sources" % check.__name__
@@ -786,7 +815,7 @@ try:
         bites_suite()
     else:
         skip("chezmoi not on PATH: the list cannot be read, so shaped, valid, derived, only, "
-             "refuses, floor, guards, keeps, portable, codex and bites were not checked")
+             "rooted, refuses, floor, guards, keeps, portable, codex and bites were not checked")
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 
