@@ -1099,7 +1099,7 @@ after `--`. Names are those of Codex 0.172.0.
 | `REFUSED_SUBCOMMANDS` | `cloud`, `cloud-tasks`, `update`, `app-server`, `remote-control`, `tcp-tunnel`, `exec-server`, `responses-api-proxy`, `apply`, `a`, `git-credential` | The whole word |
 | `REFUSED_VERBS` | After `features`: `enable`, `disable`. After `mcp`: `add`, `remove`, `login`. After `plugin`: `add`, `remove`, `upgrade`, which also covers `plugin marketplace add`, `upgrade`, `remove` | The second word anywhere after the first; a flag may sit between them. `list` and `get` pass |
 | `ALLOWED_CONFIG_KEY` | Every `-c`/`--config` override whose key is not `model`, `model_reasoning_effort`, `model_reasoning_summary` or `tui.<name>` (any depth). A key with no `=`, a quoted key and an empty one are refused | Spellings `-c k=v`, `-ck=v`, `-c=k=v`, `--config k=v`, `--config=k=v`. The key is trimmed, split at the first `=` and matched whole |
-| `REFUSED_ENVIRONMENT_NAMES`, `REFUSED_ENVIRONMENT_PREFIX` | `OPENAI_BASE_URL`; every variable whose name begins `CODEX_`, except `CODEX_HOME` (`ALLOWED_ENVIRONMENT_NAMES`) | Set counts, even to the empty string. `CODEX_HOME` is honoured and hashed: an unprobed home has no record |
+| `REFUSED_ENVIRONMENT_NAMES`, `REFUSED_ENVIRONMENT_PREFIX` | `OPENAI_BASE_URL`; every variable whose name begins `CODEX_`, except `CODEX_HOME` (`ALLOWED_ENVIRONMENT_NAMES`) | Set counts, even to the empty string. `CODEX_HOME` is honoured today, **and that is a gap (D1)**: the digest and the record's path do not depend on which directory holds the files, so a second home that copies the managed files starts on `~/.codex`'s record, with its own plugins, `agents/`, `skills/` and extra `[projects]` keys never self-tested (ran). The 1.5 launcher change refuses a `CODEX_HOME` that does not resolve to the default home |
 
 **Let through, by the reviewer's ruling:** `-p`/`--profile` (a profile is a file
 under `$CODEX_HOME`, so it is in the digest; safe only because step 1.5 fails
@@ -1394,10 +1394,14 @@ like a key. Gate.
 - **Key.** It asks the deployed launcher, `codex --launcher-probe-key`, for the
   binary's path, the two hashes and the record's path, and never computes a
   hash itself. **The key query and every probe run with `CODEX_HOME` unset**,
-  so the record is for the home that was probed, `~/.codex` (C8). Another home
-  is never probed and never gets a record, so the launcher goes on refusing
-  it; if `CODEX_HOME` names one when the self-test starts, it says so in one
-  line.
+  so the record is for the home that was probed, `~/.codex` (C8). That does
+  not keep another home out by itself: the digest and the record's path do
+  not depend on which directory holds the files, so a second home that copies
+  the managed files would start on `~/.codex`'s record, with its plugins,
+  `agents/`, `skills/` and extra `[projects]` keys never self-tested (ran).
+  So **the 1.5 launcher change refuses a `CODEX_HOME` that does not resolve
+  to the default home** (D1). If `CODEX_HOME` names another one when the
+  self-test starts, it says so in one line.
 - **`SKIP` and `FAIL` (C8).** One `SKIP` line and exit 0 **only when the
   binary is missing**, which the self-test establishes itself from the
   launcher's `CODEX_BINARY` (Linux before the pin is verified, a Mac without
@@ -1544,7 +1548,8 @@ the judgement of `--cyber-access-program`; `--oss`, `--local-provider` and
 `--worktree` moved to `UNJUDGED_FLAGS`, with a test per flag (C2); the three
 hidden `login` flags in `REFUSED_FLAGS`, with a test each (C6);
 `KNOWN_SUBCOMMANDS` and `UNJUDGED_SUBCOMMANDS`, with the eight placed as N15
-says (C5); the judged
+says (C5); refusing a `CODEX_HOME` that does not resolve to the default home,
+with 1.2's tests that start from another home changed to match (D1); the judged
 approval values; the remote-control file in the digest; the version the lists
 were read from, as a constant; `--no-daemon` if that is the daemon's answer
 (7.2); the wider `default.rules` check, unless Cramer answers N14 the other
