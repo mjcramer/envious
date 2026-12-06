@@ -1344,8 +1344,8 @@ installer then refuses every new release and the installed Codex keeps
 running, until he vouches for another.
 
 **Gate rules for the two pins** (from the reviews of step 1.2, restated by
-the review of revision 4, C9; rules 4 and 5 and the split in rule 2 are new
-in revision 5):
+the review of revision 4, C9; rules 4 to 6 and the split in rule 2 are new
+in revision 5, and rules 3, 5 and 6 carry the changes its review required):
 
 1. **Any change to `packages.codex` or `packages.cosign` is a security-gate
    trigger.** These blocks decide which binary runs on regulated repos. That
@@ -1396,7 +1396,13 @@ in revision 5):
    feature added to the judged list, or a key set in the managed
    configuration. An agent may prepare one; nothing in it needs a commit of
    Cramer's own. The reviewer checks each new entry against the source at
-   the tag, verbatim, not against the summary the checker printed.
+   the tag, verbatim, not against the summary the checker printed. **The
+   first line of a ruling says which of its entries let something pass**
+   (review of revision 5, A3), as against the ones that refuse:
+   `ruling 0.174.0: passes feature mcp_connection_sharing; refuses --cloud, --env`.
+   A ruling that passes nothing says "passes nothing". The line is checked
+   against the diff of the floor file (rule 6), which cannot be worded
+   around.
 5. **The launcher, the checker and the installer are gate triggers as
    files** (`dot_local/bin/readonly_executable_codex.tmpl`,
    `dot_local/bin/readonly_executable_codex-selftest.tmpl`,
@@ -1415,6 +1421,31 @@ in revision 5):
    lists live is a trigger too**: they are constants in the launcher today,
    and if they move to a data file (6.4), that file, and the floor file of
    rule 6, carry the same rule from the commit that moves them.
+6. **The launcher is held to a floor file, and the floor is a trigger**
+   (review of revision 5, A3). "A ruling only ever adds a refusal or moves
+   a word between sets" was prose in the first draft of this revision;
+   nothing stopped a change from quietly dropping a refused word. Step 1.5
+   adds `tests/golden/codex/launcher-floor.json`, in the manner of the
+   Claude deny floor of step 1.3:
+   - **What it holds:** every refused word (the refused and unjudged flags,
+     the short-flag rule, the refused and unjudged subcommands, the refused
+     verbs under each subcommand), every refused environment name and the
+     refused prefix with its exceptions, and the `-c` key allowlist.
+   - **The test** (in `make test`, on the source tree, no Codex needed)
+     loads the launcher as a module and requires **equality**: each refused
+     set equals the floor's, and the `-c` allowlist and the environment
+     exceptions equal the floor's. So a refusal cannot be removed, and a
+     key or a variable cannot be let through, without the floor changing in
+     the same commit.
+   - **What a reviewer reads:** the floor's diff. A line removed from a
+     refused set, or a line added to the `-c` allowlist or to the
+     environment exceptions, lets something pass, and has to be named in
+     the ruling's first line (rule 4). A line added to a refused set is a
+     tightening.
+   - A word moved from an unjudged set to a known one is a line removed
+     from the floor: it is the commonest way a ruling lets something pass.
+   - If the launcher becomes an allowlist (6.3, N19), the same file turns
+     into a ceiling. 6.3 says how it reads in each variant.
 
 Nothing enforces these rules mechanically today:
 `tests/codex-install-test.py` checks only that `verified_sha256` is empty or
@@ -1675,8 +1706,11 @@ moving version. What replaces it:
 
 - **The lists are cumulative.** A word stays refused whether or not the
   running version still has it, and a ruling only ever adds a word or moves
-  one between sets. Nothing in the launcher asks which version it is
-  starting.
+  one between sets. That is enforced, not only said: the launcher's refused
+  sets, its `-c` allowlist and its environment exceptions are held equal to
+  a floor file by a test, and the floor is a gate trigger (6.2, rule 6;
+  review of revision 5, A3). Nothing in the launcher asks which version it
+  is starting.
 - **What ties a binary to the lists is the probe record.** The record says:
   the visible surface of *this binary* was compared with *these lists*, under
   *this configuration*, and every probe passed. So the record gains a fifth
