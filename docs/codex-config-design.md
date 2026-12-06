@@ -905,7 +905,7 @@ Claude hook path is unchanged.
 | Path | Holds | Writable by |
 |---|---|---|
 | `~/.local/state/crew/briefs/<repo>/` | Briefs the lead writes | the lead's sandbox only |
-| `~/.local/state/codex-launch/` | Probe passes (`probes/`) and the binary-hash cache, both built; checks that held or failed (`held/`, step 1.5); the installer's own state (`install.json`, step 1.7); session records from step 2.1 (6.3) | the launcher, the checker and the installer; no sandbox |
+| `~/.local/state/codex-launch/` | Probe passes (`probes/`) and the binary-hash cache, both built; checks that held or failed (`held/`, step 1.5); the installer's own state (`install.json`) and its append-only log of every release verified and every switch (`installs.jsonl`, step 1.7; never pruned; 6.2); session records from step 2.1 (6.3) | the launcher, the checker and the installer; no sandbox |
 | `~/.local/share/codex/` (Linux) | Each install in `<version>-<sha12>/`, the `current` link, and from step 1.7 the pinned `cosign` in `tools/` | the installer only; no sandbox. **"No sandbox" was not true as step 1.4 built it** (review of revision 5, A5): this path was missing from the `read` extras of `envious-write`, so with the home directory as the workspace a sandboxed `solo` could write here. `current` is a link; repointing it to a kept older install that still has a probe record would start that version with no installer, no check and no message (the reviewer's reading, inferred). The path joins the extras (appendix A); V38 runs it |
 | `<main>/.git/crew/runs/<run>/` | Brief copy, report, status, pid record | `crew` only: `.git` is read-only in every sandbox |
 | `<main>/.git/crew/gate/<sha>.json` | Verdicts | `crew` only |
@@ -1354,6 +1354,33 @@ release it was not even running. So:
   can fail for a reason outside the release (`bwrap`, AppArmor, a full
   disk). The second half is my reading of the review's "a `failed` record
   suppresses the download, never the re-check".
+
+**The install log** (review of revision 5, B2). Under revision 4 every
+archive that ever ran was a hash in a commit of Cramer's: the history of
+`packages.yaml` was the record of which Codex ran when. `latest` removes
+that commit, and with it the record. In its place the installer keeps
+`~/.local/state/codex-launch/installs.jsonl`, one JSON object per line:
+
+- **Written** once for every release that reached verification, whatever
+  came of it, and again when `current` moves, including a move back under
+  `hold`.
+- **Fields:** the time (PT); the mode; the version; the archive's SHA-256;
+  the transparency log's index for the signature and its signing time
+  (`integratedTime`); the `cosign` version and hash that verified it; the
+  release's `published_at` as the API gave it; the checker's result, with
+  the number of findings; the time `current` was switched, or null; and the
+  version `current` pointed at before.
+- **Append-only by construction of the writer**: opened for append, one
+  line per write, never rewritten or truncated by the installer, and
+  **`make codex-prune` does not touch it**, nor does anything else here.
+  It grows by a few hundred bytes per release.
+- **What it is worth.** A sandboxed agent cannot write it (the directory is
+  among the `read` extras). A process running as Cramer outside a sandbox
+  can, as it can everything else (3.8), so the file is a record and not
+  evidence against that process. The log index is what makes a line
+  checkable later by someone else: the entry it names is in a public log
+  the machine does not control.
+- `codex --launcher-status` prints the last line.
 
 Only the installer writes `current`, and only the checker writes probe
 records. The way back from a bad upgrade is `mode: hold` with the earlier
