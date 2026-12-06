@@ -1404,8 +1404,20 @@ on `packages.cosign` in `packages.yaml`; what the reviews fixed about them:
   against its own release bundle (`cosign-linux-<arch>.sigstore.json`), with
   the identity sigstore publishes for its releases, never with the binary
   being checked. Then put its SHA-256 in `packages.cosign.verified_sha256`.
-  I did not find that identity in the cosign README at v3.1.6; step 1.7
-  names the page it is published on in the comment, or says it could not.
+  I did not find that identity in the cosign README at v3.1.6. **Finding it
+  is a precondition, not a note** (review of revision 5, B3; the first
+  draft let step 1.7 "say it could not"). Without a primary source from
+  sigstore for the identity its releases are signed with, the check above
+  compares the binary with an identity somebody guessed or copied from the
+  bundle being checked, which vouches for nothing. So: step 1.7 finds the
+  page, on a sigstore-owned site or repository, names it in the comment on
+  `packages.cosign` with the date it was read, and Cramer checks against
+  that. If no such page can be found, **the pin cannot be vouched and
+  `latest` stays off**; Codex on Linux then stays on `hold` with his hand
+  verification per version, as built, and the question returns to design
+  (a different verifier, or a `cosign` taken from a channel that has its
+  own provenance, such as the Go checksum database, are the two directions
+  I would look at).
 - In the same commit he fills `packages.codex.signing`: the issuer, the
   identity with `{version}` where the version goes, the repository and the
   trigger. The
