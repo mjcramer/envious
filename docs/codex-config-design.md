@@ -1060,14 +1060,25 @@ forms `features list`, `mcp list`, `mcp get`, `plugin list`,
 `mcp` verbs to refuse was `add`, `remove`, `login`; the test suite asserts
 `mcp logout <name>` launches.
 
-`KNOWN_FLAGS` holds the 0.172.0 flags judged and passed: `--config`,
-`--profile`, `--cd`, `--model`, `--image`, `--oss`, `--local-provider`,
-`--ask-for-approval`, `--worktree`, `--strict-config`, `--no-alt-screen`,
-`--no-daemon`, `--skip-git-repo-check`, `--ephemeral`, `--json`,
-`--experimental-json`, `--color`, `--output-last-message`, `--output-schema`,
-`--thread-source`, `--last`, `--all`, `--help`, `--version`. Nothing reads it
-at run time; it exists so that step 1.5 can tell a flag nobody judged from one
-that was (7.3).
+`KNOWN_FLAGS` holds the 0.172.0 flags **the engineer let through. No review
+ruled on its members** (C2); the review accepted only that nothing reads the
+set at run time. It is `--config`, `--profile`, `--cd`, `--model`, `--image`,
+`--oss`, `--local-provider`, `--ask-for-approval`, `--worktree`,
+`--strict-config`, `--no-alt-screen`, `--no-daemon`, `--skip-git-repo-check`,
+`--ephemeral`, `--json`, `--experimental-json`, `--color`,
+`--output-last-message`, `--output-schema`, `--thread-source`, `--last`,
+`--all`, `--help`, `--version`. It exists so that step 1.5 can tell a flag
+nobody listed from one that was (7.3), and 1.5 is where each member is judged.
+
+**Three of them pass today and should not (review, C2; N13).** They move to
+`UNJUDGED_FLAGS`, which refuses them, in the 1.5 launcher change:
+
+- `--oss` ("Use open-source provider") and `--local-provider` (picks lmstudio
+  or ollama) (source). They send requests to another provider, while
+  `-c model_provider=...` and `-c oss_provider=...` are refused (ran).
+- `--worktree` ("Run the session in a new managed Git worktree") (source).
+  Codex itself would write `.git` outside `crew`, and check 7 looks at the
+  working directory, not at where the session will run.
 
 **The probe record.**
 `~/.local/state/codex-launch/probes/<binary sha256>-<config sha256>.json`:
@@ -1259,7 +1270,8 @@ wrote:
 **Also absent from the managed files (design).** The keys the launcher refuses
 on `-c` because they execute something or redirect requests have no business
 in the files either: `notify`, `model_provider`, `model_providers`,
-`openai_base_url`, `chatgpt_base_url`, an `[otel]` exporter, `[hooks]`,
+`oss_provider` (C2), `openai_base_url`, `chatgpt_base_url`, an `[otel]`
+exporter, `[hooks]`,
 `[plugins]`, `[marketplaces]`. `features.remote_plugin` is set false if
 0.172.0 has it ([S1] lists it, on by default).
 
@@ -1324,10 +1336,14 @@ managed files (3.8). `~/.codex` is 0700.
 
 1. **Flags.** Collect the flags in `--help` of `codex`, `exec`, `review`,
    `resume` and every subcommand the launcher lets through. `FAIL` on a long
-   flag that is in neither `KNOWN_FLAGS` nor `REFUSED_FLAGS`. A flag still in
-   `UNJUDGED_FLAGS` is a `FAIL` too: 1.5 judges `--cyber-access-program` from
-   the source and moves it to one set or the other, and if its effect cannot
-   be established it goes to `REFUSED_FLAGS`.
+   flag that is in none of `KNOWN_FLAGS`, `REFUSED_FLAGS` and
+   `UNJUDGED_FLAGS`. A flag in `UNJUDGED_FLAGS` is refused by the launcher and
+   does not fail the self-test; each is printed, so it stays visible. 1.5
+   judges every member of `KNOWN_FLAGS` against the source, since no review
+   has (C2), and records the reason beside each. It moves `--oss`,
+   `--local-provider` and `--worktree` to `UNJUDGED_FLAGS` (N13), and it
+   judges `--cyber-access-program`, which stays refused if its effect cannot
+   be established.
 2. **Subcommands.** `FAIL` on a subcommand nobody has judged. The launcher has
    no list of the allowed ones, so 1.5 adds `KNOWN_SUBCOMMANDS`, unread at run
    time like `KNOWN_FLAGS`, from the ruling in 6.3 plus `help` and
@@ -1381,7 +1397,9 @@ managed files (3.8). `~/.codex` is 0700.
 16. **The record is written last**, after the sandbox probes.
 
 **Launcher changes that come with 1.5,** in the same PR and through the gate:
-the judgement of `--cyber-access-program`; `KNOWN_SUBCOMMANDS`; the judged
+the judgement of `--cyber-access-program`; `--oss`, `--local-provider` and
+`--worktree` moved to `UNJUDGED_FLAGS`, with a test per flag (C2);
+`KNOWN_SUBCOMMANDS`; the judged
 approval values; the remote-control file in the digest; the version the lists
 were read from, as a constant; `--no-daemon` if that is the daemon's answer
 (7.2); N9 and N12 if Cramer has answered them. The `AGENTS.md` entry for the
@@ -1491,6 +1509,7 @@ answer is the edit in the last column.
 | N10 (rev 4) | Which Codex version he verifies and holds | 0.172.0: it is the pin, the launcher's lists were read from its source, and it was the newest stable release at least 7 days old on 2026-12-05. Nothing installs on Linux until he has verified one | Another version is a version bump (7.4) |
 | N11 (rev 4) | macOS runs the cask's version, which Homebrew moves; the launcher's lists and the source reading are for one version | The self-test fails when the binary's version is not the one the lists were read from (7.3, check 14). After a `brew upgrade`, Codex on the Mac refuses to start until the version-bump steps are done for that version. If the cask is already past 0.172.0, that is the state right after the merge | Rely on the help comparison alone on macOS and accept that hidden items are unread for that version; or install the held release on macOS as on Linux, a new installer path with its own review |
 | N12 (rev 4) | `HTTPS_PROXY`, `ALL_PROXY`, `SSL_CERT_FILE`, `RUST_LOG` in the environment Codex starts with | Refused: step 1.5 adds the four names to `REFUSED_ENVIRONMENT_NAMES`. A proxy or a certificate file puts the traffic in front of someone else, and trace-level logs could write prompts, possibly with PHI, to disk | If Queue's network needs a proxy or a private CA, he says so and those names pass; `RUST_LOG` could pass at `info` and above |
+| N13 (rev 4, from the review) | `--oss`, `--local-provider`, `--worktree` through the launcher | Refused, all three, in phase 1: step 1.5 moves them from `KNOWN_FLAGS` to `UNJUDGED_FLAGS`. The first two send requests to another provider; the third has Codex write `.git` itself and run somewhere the project check did not look (source for what the flags do). They pass today | He names the one he wants; it goes back to `KNOWN_FLAGS` with its reason, through the gate. `--worktree` would also need the project check to follow it |
 
 ## 9. Risks, probes and the compliance checklist
 
@@ -1615,7 +1634,7 @@ cli_auth_credentials_store = "keyring"   # rendered "file" where no keyring; nev
 check_for_update_on_startup = false      # confirm the name against the pinned version (7.2)
 # developer_instructions = """<the orchestrator text, Codex variant (step 3.2)>"""
 # Absent on purpose, and the config test says so (7.2): notify, mcp_servers,
-# model_provider(s), openai_base_url, chatgpt_base_url, an [otel] exporter,
+# model_provider(s), oss_provider, openai_base_url, chatgpt_base_url, an [otel] exporter,
 # [hooks], [plugins], [marketplaces]. The daemon's setting is not settled (7.2).
 
 [history]
