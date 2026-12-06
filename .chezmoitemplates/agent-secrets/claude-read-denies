@@ -1,0 +1,44 @@
+{{- /* Claude's spelling of the shared secrets list (.chezmoidata/agent-secrets.yaml):
+       the Read(...) rules of permissions.deny in ~/.claude/settings.json, as JSON array
+       elements, sorted, six spaces in, comma between, no comma and no newline after the
+       last. Called with .agent_secrets and nothing else, so the output cannot vary by
+       machine.
+
+       A directory becomes Read(<dir>/**) only. Claude Code 2.1.337 strips a trailing /**
+       from a deny before compiling it, so Read(~/.ssh/**) covers the directory itself as
+       well as what is in it, and a bare Read(~/.ssh) beside it would be redundant. That
+       was read in its code during the security review of this file, not probed on a
+       running session, and the documentation does not promise it. If a later version
+       stops doing so, this is the one place to add the bare form (and expected_claude()
+       in tests/agent-secrets-test.py, which derives the same strings on its own).
+
+       No rule at all is a failure, not an empty block: the template has a comma on the
+       line before this one, so nothing here would be invalid JSON, and settings.json
+       that does not parse denies nothing.
+
+       Change the derivation here and in that test together. */ -}}
+{{- $denies := list -}}
+{{- range concat .home .workspace -}}
+{{-   if ne (len (pick . "path" "glob")) 1 -}}
+{{-     fail (printf "agent-secrets: an entry needs exactly one of path and glob, got %s" (toJson .)) -}}
+{{-   end -}}
+{{-   if has "claude" (get . "tools" | default (list "claude" "codex")) -}}
+{{-     if hasKey . "glob" -}}
+{{-       $denies = append $denies (printf "Read(%s)" .glob) -}}
+{{-     else if get . "dir" -}}
+{{-       $denies = append $denies (printf "Read(%s/**)" .path) -}}
+{{-     else -}}
+{{-       $denies = append $denies (printf "Read(%s)" .path) -}}
+{{-     end -}}
+{{-     if hasKey . "claude" -}}
+{{-       $denies = concat $denies .claude -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- if not $denies -}}
+{{-   fail "agent-secrets: the list gives Claude no Read(...) deny at all" -}}
+{{- end -}}
+{{- range $i, $deny := $denies | uniq | sortAlpha -}}
+{{-   if $i }},{{ "\n" }}{{ end -}}
+{{    "      " }}{{ $deny | toJson }}
+{{- end -}}

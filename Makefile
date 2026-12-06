@@ -30,6 +30,7 @@ test:
 	@tests/title-test.py
 	@tests/nerd-font-test.py
 	@tests/agent-rules-test.py
+	@tests/agent-secrets-test.py
 
 .PHONY: chez-delete-state
 chez-delete-state:
