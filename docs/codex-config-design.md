@@ -1,16 +1,20 @@
 # Codex CLI configuration: design
 
-Date: 2026-12-06 (PT). Status: **design, revision 4.** Step 1.1 is on `main`.
-Step 1.2 is built on `agent/craft-engineer/codex-install-launcher` (84e700b)
-and **not merged**: it lands only together with step 1.5 (section 7). Steps 1.3,
-1.4 and 1.5 are next and are specified here.
+Date: 2026-12-06 (PT). Status: **design, revision 5, reviewed: APPROVE WITH
+CHANGES; the changes are applied and that pass is not yet reviewed.** Steps
+1.1 and 1.3 are on `main`. Step 1.2 is built on
+`agent/craft-engineer/codex-install-launcher` (84e700b) and **not merged**: it
+lands only together with step 1.5 (section 7). Step 1.4 is built on
+`agent/craft-engineer/codex-managed-config` (29e5d15 when I read it, still
+being amended) and has had its security review, whose findings are recorded
+in 7.2. Steps 1.5 and 1.7 are specified here.
 Author: system-designer. Scope: a Codex CLI setup managed by this repo that is
 "similar" to `dot_claude/`, with a four-role team.
 Researched against Codex CLI **0.174.0** (released 2026-12-04) and OpenAI's docs as
-fetched on 2026-12-05; sources are `[S1]`..`[S28]` in section 11. The version
-step 1.2 pins, and the one the launcher's lists were read from, is **0.172.0**,
-unverified (N10). Compared with `main` at 95e4f32 and the step-1.2 branch at
-84e700b.
+fetched on 2026-12-05; sources are `[S1]`..`[S35]` in section 11. The version
+step 1.2 pins, and the one the launcher's lists were read from, is **0.172.0**:
+the starting point (N10). Compared with `main` at 08b33e7 and the step-1.2
+branch at 84e700b.
 This repo carries no `regulated: false` marker, so it is treated as regulated.
 Revision 2 (f93c1f3) was reviewed by `security-reviewer`: **APPROVE WITH CHANGES**
 for phase 1. Revision 3 applied those changes and was reviewed in turn
@@ -23,10 +27,151 @@ Revision 4 was reviewed at 59f0ccd: **APPROVE WITH CHANGES**, with ten
 required changes, C1 to C10, which this text now carries. The reviewer then
 passed that delta at ce8a87e with two corrections, D1 and D2, which are
 applied below together with what building and reviewing step 1.3 found.
-**Those final corrections have not been reviewed, and no further review pass
-is planned for them.** The reviewer's conditions on the order of work, all
-now met by this document: step 1.3 can start; step 1.4 once C1 to C4 are in;
-step 1.5 once C5 to C10 are.
+Those final corrections were reviewed and approved at d9497fc. The reviewer's
+conditions on the order of work, all met: step 1.3 can start; step 1.4 once
+C1 to C4 are in; step 1.5 once C5 to C10 are.
+**Revision 5 was reviewed at b2fb267: APPROVE WITH CHANGES**, in two groups.
+Group A (A1 to A8) has to be in this document before step 1.5 is built, and
+Cramer has to have answered N19. Group B (B1 to B7) has to be in before the
+step-1.7 gate, and `latest` waits on V30 and V31 besides. Both groups are
+applied in the review pass listed below. **That pass was re-reviewed at
+c0279bf: all of A and B confirmed, with four small amendments, R1 to R4,
+and three build notes**, applied in the second table below; the
+amendments themselves have not been reviewed. The `latest` change itself
+asks nothing new of step 1.4. Section 7.2 does change, to record what
+step 1.4 built and what its review found, and one of the review's changes
+(A5) is a line for step 1.4's files, which by the reviewer's ruling
+arrives on a follow-up branch through the gate.
+
+## Review pass on revision 5
+
+From the security review of b2fb267. Each row is a change the review
+required, or an answer it gave that the design takes; the commit that
+applied each one names it.
+
+| # | What | Where |
+|---|---|---|
+| A1 | An unknown configuration key is ignored with a start-up warning, "Codex is ignoring N unrecognized configuration settings", not silently: the reviewer's correction to its own step-1.4 report. "A running daemon keeps its configuration" is relabelled as the engineer's unverified claim, and the daemon settings file as the engineer's addition | 7.2; 7.3, check 19; 7.4; risk 17 |
+| A2 | `private_dot_codex/`, `.chezmoitemplates/codex/` and `.chezmoitemplates/agent-secrets/` are gate triggers as directories, with wherever the launcher's lists live | 6.2, rules 3 and 5; 7 |
+| A3 | A floor file holds the launcher's refusals and what it lets pass, a test requires equality, the floor is a trigger, and a ruling's first line names what it lets pass | 6.2, rules 4 and 6; 6.3 |
+| A4 | A changed help text on a word that passes holds the upgrade; it was a notice | 7.3, checks 1 and 20 |
+| A5 | `~/.local/share/codex` joins the `read` extras of `envious-write`: a sandboxed `solo` in the home directory could have repointed `current` | 5.5; appendix A; V38 |
+| A6 | A failed or unverifiable candidate no longer stops the self-test of `current`: the installer exits 0 and `selftest-codex` reports it afterwards. chezmoi stopping at a failing script is now run, not recalled | 6.2; 7.3 |
+| A7 | The strict-configuration check tolerates, by name, keys a binary is too old or too new to know, since one managed file serves machines on different versions | 7.3, check 19 |
+| A8 | The source files a ruling re-reads for the daemon and the updater, and the schema diff from the tag's tree | 7.4 |
+| B1 | `--certificate-github-workflow-trigger push` in the verification | 6.2; V30; appendix A |
+| B2 | An append-only install log that is never pruned | 6.2; 5.5 |
+| B3 | No primary source for `cosign`'s own release identity means the pin cannot be vouched and `latest` stays off | 6.2 |
+| B4 | The tag lookup runs from an empty directory with repository discovery off | 6.2 |
+| B5 | What `skip` does to an installed version, and one line when the installed release is withdrawn upstream | 6.2; 7.3, check 24 |
+| B6 | The checker's environment for the binary is built from nothing; the daemon trace checks run again after the probes | 7.3 |
+| B7 | `latest` is not switched on with a denylist launcher and no limit on the distance from the last source reading | 8; 7; 7.4 |
+| - | Not adopted, on the reviewer's answer: `--strict-config` on every start | 6.3 |
+| - | `--no-daemon` goes in root position; the checker confirms each form takes it | 6.3 |
+| - | The checker file's hash replaces the hand-bumped suite number in `surface_sha256` | 6.3 |
+| - | V31's first command forms and the fallback order; V30 settles where `cosign`'s roots of trust come from | 7.3, check 19; 6.2; 9 |
+| - | The reviewer's recommendation recorded beside each of N17 to N21, all still open; N9 and N16 confirmed as recorded | 8 |
+| - | The allowlist launcher designed as an option for step 1.5, pending N19 | 6.3.1; V39 |
+
+Where I read the review differently from its words, or went past them, the
+text says so at the place: the second half of A6 (a failed candidate is
+checked again at each interval), B5 (a version on `skip` that is installed
+is moved off, or refused, where the review asked only that the behaviour
+be stated), and the alternatives to a pinned `--trusted-root` under V30.
+The re-review accepted all three.
+
+From the re-review at c0279bf:
+
+| # | What | Where |
+|---|---|---|
+| R1 | Allowlist launcher only: a detached flag value that equals a command word refuses, and the message says to write `--flag=value`. It keeps the cushion the denylist has when the launcher's arity and the binary's differ | 6.3.1, walk rules 2 and 3 |
+| R2 | The judged help texts are in the repo beside their digests, with a test that recomputes the digests; `JUDGED_HELP` and the judged approval values are in the floor's *passes* half in both variants; `tests/golden/codex/` is a gate trigger; the first ruling that records the digests is part of the 1.5 PR | 7.3, check 1 and "done when"; 6.2, rule 6; 6.3.1; 7 |
+| R3 | Which install results make `selftest-codex` exit 1: integrity failures do; unreachable, too young, held and an unvouched `cosign` do not | 6.2; 7.3 |
+| R4 | "A running server keeps the configuration it started with" is labelled unverified in the summary table too | "From the security review of step 1.4", below |
+| - | Build notes, not conditions: word-like means ASCII; what an empty token is; no second `--no-daemon` | 6.3.1 |
+| - | The reviewer's ruling on the two lines owed to step 1.4's files | 7, "Next task" |
+
+Two places in R3 go past the reviewer's words, and say so here: the table
+in 6.2 names every result, so `withdrawn` and `skipped` are placed with
+the results that do not exit 1 and a malformed pin with those that do; and
+a network fault inside `cosign` is recorded as `unverified`, not as
+`unreachable`, because the installer cannot tell it from a refusal.
+
+## What changed in revision 5
+
+One design change, Cramer's decisions of 2026-12-06, and four items carried
+from the last review.
+
+**The design change: Codex follows the latest release, and the installer
+verifies it.** Cramer answered D7 with "latest release", and on 2026-12-06
+asked why a person has to verify each version. Revision 4 had him run
+`cosign` by hand for every version. Now:
+
+| What | Where |
+|---|---|
+| `latest` is the default mode from step 1.7. The installer finds the newest stable release at least `min_age_days` old, runs `cosign` itself with a binary pinned by hash, and takes the release's age from the signature, not from GitHub | 6.2 |
+| What he still vouches for by hand, once and not per version: the `cosign` pin and the signer's identity, in a commit of his own | 6.2 |
+| `hold` stays, as a pin on one version. From step 1.7 it uses the same automatic signature check; `verified_sha256` by hand goes away for Codex | 6.2 |
+| The new binary is checked before `current` moves, in both modes. A failure, or an item nobody has judged, leaves the old version running and prints one line | 6.2, 7.3 |
+| The launcher's lists are not tied to a version. A binary starts only with a record that its own surface was compared with the lists as they are now; the record carries a digest of the lists | 6.3 |
+| The self-test becomes a deployed checker that takes the binary to check, with three results: pass, held, fail. The version-equality check (old check 14) is gone | 7.3 |
+| What a version change needs from a person: a ruling, only when something is held. What automatic checking cannot catch, and the residual risk | 7.4 |
+| What an attacker who controls a GitHub release, or the network path, can and cannot do | 6.2 |
+| macOS: the cask already follows the latest release, with no delay and nothing to fall back to. Reconciled with N11; an optional step 1.8 gives the Mac the same behaviour as Linux | 6.2, N18 |
+| Build plan: what joins step 1.5, and the new steps 1.7 and 1.8 | 7 |
+
+**Three findings that change what "automatic" can mean.** All from files
+fetched on 2026-12-06 (the evidence labels are in section 7):
+
+1. **Codex ships a stable release about every three days**: seven between
+   2026-11-13 and 2026-12-04 (observed). With a 7-day delay the newest
+   release is almost never old enough, so the installer has to look past it.
+2. **Nearly every release switches something on.** Between 0.172.0 and
+   0.174.0 the features on by default went from 74 to 79, among them
+   `daemon_updates`, new in 0.173.0 and on by default; 0.174.0 adds the
+   flags `--cloud` ("Open the session on Codex Cloud") and `--env` (source,
+   verbatim). So an upgrade will be held for a ruling at most releases. What
+   revision 5 removes is the signature work and the waiting on a person for
+   releases that add nothing; it does not remove judging new behaviour.
+3. **The config schema gains 8 to 17 keys per release** (observed: the
+   release's `config-schema.json`, three releases). Holding on every new key
+   would hold every release for keys that are inert, so the design holds on
+   features that are on and on a managed key the new version rejects (N17).
+
+**Cramer's decisions, 2026-12-06.** He said "use reasonable defaults for
+everything else"; N9 to N16 are recorded in section 8 as decided by him by
+default, with the default the orchestrator told him it was taking. D7 moves
+to the answered list. D4 and N1 to N8 stay open. New open items: N17 to N21
+(8). New probes: V30 to V39 (9); V30, the pinned `cosign` on a real bundle,
+and V31, whether the binary can be made to reject a key it does not know,
+are what step 1.7 waits for.
+
+**Carried from the last review:** the evidence label on what a `Read` deny
+reaches (3.5); the stale "not reviewed" status lines; two more files named as
+gate triggers beside `agent-secrets.yaml` (6.2, 7); three notes for the 1.4
+gate (7.2).
+
+**From the security review of step 1.4**, which was built while this
+revision was written. The findings were passed to me by the orchestrator; I
+have not seen the review's text. Their evidence is the review's reading of
+the Codex source at `rust-v0.172.0`, and nothing was run on a binary. Where
+I checked a point myself, in the source or in the released schema, the text
+says so.
+
+| What | Where |
+|---|---|
+| **Codex can update itself unattended, outside `check_for_update_on_startup`**: a default start launches a background server whose updater runs OpenAI's installer on a timer; a plain start attaches to a server already running. That such a server keeps the configuration it started with is the engineer's claim, not verified by the review; the design treats it as true. What 1.4 ships against it | 7.2, item 3a |
+| This is a second update channel beside the one this revision designs. It stays off, in four places, and the checker fails on any sign of it | 6.2; 7.3, check 21; risk 16 |
+| Launcher, at step 1.5: adds `--no-daemon`, refuses `agents`, refuses a `HOME` that is not the account's home, digests the daemon's settings file. `--strict-config` on every start was proposed by me and is not adopted (the review of revision 5) | 6.3 |
+| Codex ignores a configuration key it does not know, so a renamed key fails open. How the pre-switch check knows the managed keys still take effect, and what is left if `--strict-config` does not work as its help says: step 1.7 now waits on V31 | 7.3, checks 18 and 19; 7.4; risk 17 |
+| Run probes the review requires: a denied home path in each profile on each system; `mv .env x && cat x`; `env` with a sentinel from the login profile; the `read` extras with home as the workspace | 7.3, check 22; V35 to V38 |
+| `allow_login_shell` defaults to true: an open decision, conservative default `false` | N21 |
+| Recorded facts: `~` keys accepted (V29, from source); a profile extends only `:read-only` and `:workspace`; `:workspace` also writes `TMPDIR` and `/tmp`; `inherit = "all"` with `include_only`; `commit_attribution` is not a key; `includeTemplate` in modify templates; the Codex wording of the `regulated: false` marker | 7.2; appendix A |
+| The `shell_environment_policy` draft in appendix A was wrong (`inherit = "core"` could not deliver the kept list) and is corrected | A |
+| macOS: which binary the launcher runs, and that the unpinned cask is an update path outside the launcher | 6.2 |
+| Files already in `~/.codex` are refused by the checker, not removed | 7.2; 7.3, check 23 |
+| Kept as unverified: remote-control state in the SQLite database; the Linux `**` denies as a scan made once | 7.2; 9 |
+| Future work on the Claude side, recorded only: a list of paths agents may not write | 3.5 |
 
 ## What changed in revision 4
 
@@ -128,12 +273,15 @@ list cannot be identical for both tools (3.5).
    gate we own and test. Codex's command rules are a speed bump: when one fails
    to match, the command lands back in the sandbox and, if it needs the network
    or `.git`, in front of Cramer.
-5. **Linux installs are signature-checked or they do not happen.** Phase 1 ships
-   with the version held at one Cramer verified with `cosign`, the same shape as the
-   pinned Nerd Font. The installer acts only when `verified_sha256`, which he
-   fills in himself, equals the pinned hash; today it is empty, so nothing
-   installs. "Latest" (his answer to D7) switches on only after V16, is not
-   built, and then means the newest stable release at least 7 days old.
+5. **Linux installs are signature-checked or they do not happen, and from step
+   1.7 the installer does the checking (revision 5).** "Latest" (his answer to
+   D7) becomes the default: the newest stable release at least 7 days old,
+   verified by the installer with a `cosign` pinned by hash, checked before
+   the switch, with the old version kept when anything fails or is unjudged.
+   He vouches once for the `cosign` pin and the signer's identity, not for
+   each version. Until step 1.7 is built the installer is as step 1.2 built
+   it: `hold` only, acting only when `verified_sha256`, which he fills in
+   himself, equals the pinned hash. Today that is empty, so nothing installs.
 6. **One source for the rules and for the secret paths.** Rule sections and the
    four shared role texts render from chezmoi partials with byte-identity tests
    for the Claude output. Secret paths come from `.chezmoidata/agent-secrets.yaml`.
@@ -169,7 +317,8 @@ From a primary source unless marked. Unconfirmed items are in section 9.
 | Auth | `codex login`. `~/.codex/auth.json` is plaintext unless `cli_auth_credentials_store` selects the keyring | [S16][S24] |
 | Release contents | `codex-package-<triple>.tar.gz` (triples `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`) holds exactly `bin/codex`, `bin/codex-code-mode-host`, `bin/codex-exec-server`, `codex-path/rg` and `codex-package.json`, plus `codex-resources/`, whose contents differ by release (the bundled `bwrap`, the voice runtime). About 200 MB packed in 0.172.0 | [S25]; the installer's header, which cites `scripts/codex_package/layout.py` and `third_party/voice/assemble_package.py` in openai/codex. I have not read those two files |
 | Release integrity | Each asset has a `digest: sha256:...` in the GitHub API. OpenAI's installer checks SHA-256 only, unpacks with a plain `tar -xzf`, and does not filter prereleases itself | [S25][S27] |
-| Release signing | Linux binaries and the Linux package archives are signed keyless with `cosign` by `.github/workflows/rust-release.yml`, triggered by tags `rust-v*.*.*`; bundles are `<asset>.sigstore`. macOS binaries are code-signed and notarized. **No verification identity is published** | [S26][S28] |
+| Release signing | Linux binaries and the Linux package archives are signed keyless with `cosign` by `.github/workflows/rust-release.yml`, triggered by tags `rust-v*.*.*`; bundles are `<asset>.sigstore`, in cosign's old bundle format. macOS binaries are code-signed and notarized; the macOS assets have no `.sigstore` bundle. **No verification identity is published**; the one in two real bundles is as derived (6.2) | [S26][S28][S32][S33] |
+| Release cadence | Seven stable releases in 21 days (0.169.0 on 2026-11-13 to 0.174.0 on 2026-12-04), one of them a patch release (0.169.1, 4.6 days after 0.169.0). About twelve prereleases a day: 29 of the 30 newest releases on 2026-12-06 were alphas. Each release has 194 assets | [S32], observed 2026-12-06 |
 
 ## 2. Mapping: Claude setup to Codex
 
@@ -179,7 +328,7 @@ D = maps directly, C = maps with changes, N = no equivalent (and what replaces i
 |---|---|---|
 | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md`: shared sections from the same partials, intro and **Git** section written for Codex | C |
 | Repo `AGENTS.md` / `CLAUDE.md` | Read natively; `project_doc_fallback_filenames = ["CLAUDE.md"]` | D |
-| `regulated: false` marker | `crew regulated` runs the lookup; `crew integrate` uses it | C, now code |
+| `regulated: false` marker | `crew regulated` runs the lookup; `crew integrate` uses it (step 3.3). Until then a Codex session never decides it from the marker: every repo is regulated unless Cramer says otherwise in the session (7.2) | C, now code; written in phase 1 |
 | `defaultMode: auto` | `approval_policy = "on-request"`, reviewer `user` (D3), plus the sandbox | C |
 | `permissions.allow` (71 `Bash(...)` prefixes, `Edit(**)`, `Read(**)`) | Unnecessary: nothing inside the workspace asks. The only `allow` rules are six `crew` verbs | C, inverted |
 | `permissions.ask` (16) | `prompt` rules; all of them also stop at the sandbox | D |
@@ -198,7 +347,7 @@ D = maps directly, C = maps with changes, N = no equivalent (and what replaces i
 | Orchestrator: security gate, integrate, push, PR | `crew review`, `crew integrate`, `crew push`, `crew pr` | C, now code |
 | Orchestrator: small changes it makes itself | Not available: the lead cannot write | N |
 | `crew list / path / diff / clean` | Unchanged | D |
-| No AI attribution | `commit_attribution = ""` plus the written rule; `crew` writes the commits | D, key partly confirmed |
+| No AI attribution | The written rule; `crew` writes the commits from phase 2. `commit_attribution` is not a key at 0.172.0 (7.2), so no setting does this | C: written, then code |
 
 ## 3. Safety posture
 
@@ -490,21 +639,42 @@ one tool, as above. The test accepts a `claude:` value only in the shape
 - Both are probes to repeat on a Claude Code version bump.
 - A `Read` deny also blocks Edit and Write on the path, and reaches `cat`,
   `head`, `tail` and `sed` in Bash, but not a subprocess that opens the file
-  itself.
+  itself (docs: [S29] as fetched on 2026-12-06, which describes the current
+  Claude Code and not 2.1.337; not probed). The same page lists two more
+  things a `Read` deny does not stop: NotebookEdit, and a command that reads
+  files without naming them, such as `grep -r` run from the directory that
+  holds the file.
 - **The workspace globs are scoped to the session's directory tree on the
   Claude side.** A rule without a `//`, `~/` or `/` prefix is (docs, and the
   reviewer's reading of 2.1.337). That is existing behaviour, not something
   step 1.3 changed: `Read(**/*.pem)` does not cover a `.pem` outside the tree
   the session started in. **Follow-up before step 1.5, through the gate:** add
-  `//**/` spellings through `claude:`. Whether `*.pem` and `*.key` are denied
-  filesystem-wide is Cramer's decision (N16).
+  `//**/` spellings through `claude:`. `*.pem` and `*.key` are denied
+  filesystem-wide too: decided by Cramer by default on 2026-12-06 (N16), with
+  `*.pem` to be backed off if it proves noisy. The follow-up is being built
+  on `agent/craft-engineer/rooted-secret-globs-2`.
+- **Future work, recorded and not designed here (from the Claude-side
+  review, as passed to me on 2026-12-06): a list of paths agents may not
+  write.** The secrets list is about reading. The review's reason for a
+  second list, of `Edit(...)` denies, with `~/.ssh/**` first: "a Read deny
+  does not cover Bash redirects or NotebookEdit". Also to be evaluated
+  there: `permissions.blockWritesOutsideWorkingDirectories`. One thing to
+  settle when it is designed, which I leave open: the page I fetched says
+  a `Read` deny blocks Edit and Write on the path and, in a Bash command
+  Claude Code can analyse, redirection targets as well ([S29]; the current
+  docs, not probed), and agrees that NotebookEdit is not covered. That and
+  the review's sentence do not say the same thing about redirects. Whoever
+  designs the list probes it on the pinned Claude Code first.
 
 **On the Codex side two things are not established**, and step 1.4 verifies
 both instead of assuming them (V29): that a filesystem key may be rooted at
 `~` at all, since the config reference documents "an absolute path or special
 token" [S1]; and whether a glob deny can be rooted there, since the globs
 apply under `:workspace_roots` only and today a `.env` outside a workspace is
-readable (review, recommended).
+readable (review, recommended). The first is answered yes from the source by
+the review of step 1.4, not yet run; and that review adds that a pattern
+entry denies reading only, so a profile that can write may be able to
+rename a denied file and read it (7.2; V35, V36).
 
 **Data at rest and egress.**
 
@@ -617,8 +787,8 @@ proposed here.
   read, and names the line (6.3). That check lets an `allow` on `curl`, `cat`
   or `ssh` through (ran), and those run unsandboxed too. So the self-test
   fails on **any** `allow` in that file while phase 1 has none of its own
-  (7.3, check 16; C7), and whether the launcher refuses one at every start is
-  N14, assumed yes.
+  (7.3, check 16; C7), and from step 1.5 the launcher refuses to start on one
+  too (N14, decided 2026-12-06).
 - **Phase-1 commits run hooks.** Until `crew commit-here` exists (step 2.4), a
   `git commit` that Cramer approves for `solo` runs outside the sandbox, and so
   do the workspace's hooks, which the agent could have written or repointed.
@@ -798,7 +968,8 @@ Claude hook path is unchanged.
 | Path | Holds | Writable by |
 |---|---|---|
 | `~/.local/state/crew/briefs/<repo>/` | Briefs the lead writes | the lead's sandbox only |
-| `~/.local/state/codex-launch/` | Probe passes (`probes/`) and the binary-hash cache, both built; session records from step 2.1 (6.3) | the launcher and the self-test; no sandbox |
+| `~/.local/state/codex-launch/` | Probe passes (`probes/`) and the binary-hash cache, both built; checks that held or failed (`held/`, step 1.5); the installer's own state (`install.json`) and its append-only log of every release verified and every switch (`installs.jsonl`, step 1.7; never pruned; 6.2); session records from step 2.1 (6.3) | the launcher, the checker and the installer; no sandbox |
+| `~/.local/share/codex/` (Linux) | Each install in `<version>-<sha12>/`, the `current` link, and from step 1.7 the pinned `cosign` in `tools/` | the installer only; no sandbox. **"No sandbox" was not true as step 1.4 built it** (review of revision 5, A5): this path was missing from the `read` extras of `envious-write`, so with the home directory as the workspace a sandboxed `solo` could write here. `current` is a link; repointing it to a kept older install that still has a probe record would start that version with no installer, no check and no message (the reviewer's reading, inferred). The path joins the extras (appendix A); V38 runs it |
 | `<main>/.git/crew/runs/<run>/` | Brief copy, report, status, pid record | `crew` only: `.git` is read-only in every sandbox |
 | `<main>/.git/crew/gate/<sha>.json` | Verdicts | `crew` only |
 | `<main>/.git/crew/pushes.json` | What `crew` pushed, where, for which task | `crew` only |
@@ -874,7 +1045,10 @@ the lead can edit files there, so "the lead does not do the engineer's work" and
 | `.chezmoitemplates/codex/config.toml`, `private_dot_codex/modify_private_config.toml` | `~/.codex/config.toml` | 1.4 |
 | `private_dot_codex/solo.config.toml.tmpl` | `~/.codex/solo.config.toml` | 1.4 |
 | `private_dot_codex/rules/envious.rules.tmpl` | `~/.codex/rules/envious.rules` | 1.4 |
-| `.chezmoiscripts/run_after_selftest-codex.py.tmpl` | (runs on every apply, after the installer; the name is what orders it, 7.3) | 1.5 |
+| `private_dot_codex/app-server-daemon/settings.json` | `~/.codex/app-server-daemon/settings.json`: the background server's updater and remote control, both off (7.2, item 3a) | 1.4 |
+| `dot_local/bin/readonly_executable_codex-selftest.tmpl` (Python) | `~/.local/bin/codex-selftest`, the checker: the self-test as a deployed file, so that the installer can run it on a binary before switching to it (7.3) | 1.5 |
+| `.chezmoiscripts/run_after_selftest-codex.py.tmpl` | (runs on every apply, after the installer; the name is what orders it, 7.3; it runs the checker and holds no checks of its own) | 1.5 |
+| `.chezmoiscripts/run_after_install-codex.py.tmpl`, `.chezmoidata/packages.yaml` again: `latest` mode, the installer's own `cosign`, the pre-switch check | Linux: as above, plus `~/.local/share/codex/tools/cosign-<version>-<sha12>` | 1.7 |
 | `tests/codex-config-test.py`, `tests/agent-rules-test.py`, `tests/agent-command-intents.tsv`, `tests/codex-install-test.py` | (repo only) | 1 |
 | `dot_claude/bin/readonly_executable_crew` (renamed) | `~/.claude/bin/crew` | 2.1 |
 | `private_dot_config/crew/readonly_config.toml.tmpl`, `readonly_gitconfig.tmpl` | `~/.config/crew/` | 2.1 |
@@ -901,49 +1075,291 @@ the lead can edit files there, so "the lead does not do the engineer's work" and
 archive come from the same origin, so a match proves the download was not
 corrupted and nothing about who built it. Authenticity needs the signature.
 
-**What I could confirm about signing.** The Linux package archive
+**What is known about signing.** The Linux package archive
 `codex-package-<triple>.tar.gz` and the Linux binaries are signed in
 `.github/workflows/rust-release.yml`, which runs on tags `rust-v*.*.*`, through
 a composite action that calls
-`cosign sign-blob --new-bundle-format=false --bundle <asset>.sigstore`
-[S26][S28]. For a keyless GitHub Actions signature that implies:
+`cosign sign-blob --new-bundle-format=false --use-signing-config=false --bundle <asset>.sigstore`
+with cosign v3.1.4 (source, verbatim: the action at `rust-v0.174.0`, identical
+on `main`) [S26][S28]. For a keyless GitHub Actions signature that implies:
 
 ```
 issuer    https://token.actions.githubusercontent.com
 identity  https://github.com/openai/codex/.github/workflows/rust-release.yml@refs/tags/rust-v<version>
 ```
 
-**That identity is derived, not observed.** OpenAI publishes no verification
-instructions, and I have not read a real bundle. V16 is: download one release,
-print the bundle's certificate, confirm both strings, and confirm that
-`cosign verify-blob` accepts the old bundle format. Until V16 is done the
-identity fields in `packages.yaml` stay empty and "latest" stays off.
+**The identity is now observed in two real bundles, and still not verified.**
+OpenAI publishes no verification instructions. On 2026-12-06 I fetched
+`codex-package-x86_64-unknown-linux-musl.tar.gz.sigstore` for 0.172.0 and for
+0.174.0 and printed their fields [S33] (observed; no signature, chain or
+timestamp was checked, and no `cosign` was run):
 
-**The held version must be verified with `cosign`.** It is accepted only after
-Cramer's own `cosign verify-blob` on that archive, with the certificate identity
-and issuer read from its bundle; that act is V16. He records it by putting the
-archive's SHA-256 in `packages.codex.verified_sha256.<arch>`, and the installer
-installs only when that equals `sha256.<arch>`. Binding the record to the hash,
-not to a flag or a version, means a branch that bumps the version or the hash
-stops installing until the new archive is checked. Today both values are empty:
-0.172.0 is pinned with hashes read from the release metadata and nothing else
-checked, so nothing installs, and no real install is used on a regulated repo.
+- Each is 8,509 bytes in cosign's old bundle format: `base64Signature`,
+  `cert`, and `rekorBundle` with `SignedEntryTimestamp` and a `Payload` of
+  `body`, `integratedTime`, `logIndex` and `logID`.
+- The certificate's subject alternative name is the identity above with the
+  release's own tag, and its issuer extension is the issuer above. It also
+  carries the repository (`openai/codex`), the ref, the commit, and the
+  trigger (`push`). It is valid for ten minutes from the signing.
+- The hash logged in the 0.172.0 bundle is the SHA-256 step 1.2 pinned for
+  amd64.
+- `integratedTime`, the time the transparency log recorded the signature, is
+  58 minutes before the release's `published_at` for 0.172.0 and 84 minutes
+  before it for 0.174.0.
 
-**Two modes, set in `packages.codex.mode`**
+What remains of V16 is the verification itself: that the pinned `cosign`
+accepts such a bundle with these values and rejects an altered one (V30).
 
-| | `hold` (built; ships in phase 1) | `latest` (after V16; his D7 answer; **not built**, and the installer refuses the value) |
+**Two modes, set in `packages.codex.mode`.** `latest` is the default from
+step 1.7. Until then only `hold` exists, as step 1.2 built it.
+
+| | `latest` (his D7 answer; the default from step 1.7) | `hold` (the only mode built today; a pin from step 1.7) |
 |---|---|---|
-| Version | `packages.codex.version`, one Cramer verified by hand with `cosign verify-blob` (V16) | Newest release that is not a draft or prerelease, whose tag is exactly `rust-v<x.y.z>`, published at least `min_age_days` (7) ago, and whose assets have not been replaced since |
-| Integrity | SHA-256 per architecture in `packages.yaml`, as the Nerd Font is pinned | SHA-256 from the release metadata |
-| Authenticity | His `cosign verify-blob`, once, identity read from the bundle, recorded as `verified_sha256`. No version is held without it | `cosign verify-blob` on the archive against its `.sigstore` bundle, issuer pinned, identity pinned to the tag being installed. **Mandatory. Any failure, a missing bundle or a missing `cosign` refuses the release** |
+| Version | The newest stable release that is at least `min_age_days` (7) old, has not been withdrawn or replaced by a patch release, and is newer than what is installed | Exactly `packages.codex.version` |
+| Authenticity | The installer's own `cosign verify-blob` on the archive against its `.sigstore` bundle, on every install: issuer pinned, identity pinned to the tag being installed. **Mandatory. Any failure, a missing bundle or a missing `cosign` refuses the release** | Today: his `cosign verify-blob` by hand, recorded as `verified_sha256`. From step 1.7: the same automatic check as `latest` |
+| The switch of `current` | After the pre-switch check has passed on the new binary (7.3) | Today: before any probe, as built. From step 1.7: as `latest` |
+| What a person does | Vouches once for the `cosign` pin and the signer's identity. Rules on what a release adds, when the check holds it (7.4) | The same, and chooses the version |
 
 Pinning the identity to the exact tag means an older signed archive served under
 a newer release name fails.
 
+**Is `hold` kept, and is hand verification? `hold` yes, hand verification of
+Codex no.** A pin is still needed: to go back to an earlier version when a
+new one misbehaves in a way no check sees, and to stay put on purpose.
+`latest` never goes backwards on anything the network says, and only off a
+version named in `skip` (below), so without `hold` there is no way to choose
+a version and stay on it. Verifying each version by hand is not kept, because
+after step 1.7 it would be a second way to decide that an archive is
+authentic, with its own code path and tests, and it protects nothing the
+automatic check does not: both end in the same `cosign verify-blob` with the
+same identity, and the automatic one cannot be skipped or mistyped. The hand
+check moves to where it cannot be automated: the `cosign` binary, which
+nothing on the machine can vouch for. So from step 1.7
+`packages.codex.sha256` and `packages.codex.verified_sha256` are removed, and
+`hold` means "install exactly `version`, checked like any other". Until
+step 1.7 the built path stands, so that 1.2 and 1.5 merge unchanged in this
+respect and Cramer can still hold 0.172.0 by hand if he wants Codex on Linux
+before 1.7.
+
+**`packages.codex.version` is the baseline in both modes** (N10): the version
+the launcher's lists were last judged against, 0.172.0 today. `hold` installs
+exactly it. `latest` installs it first on a machine with nothing installed,
+never installs anything older, and moves on from there.
+
+**How "latest" is found (step 1.7).** What the release list looks like, all
+observed on 2026-12-06 [S32]:
+
+- GitHub's API allows 60 requests an hour without a token, counted per
+  address [S30]; the response headers say the same.
+- Listing releases is not workable. Every release carries 194 assets, so a
+  page of 30 releases is 12.3 MB, 29 of those 30 are prereleases (about
+  twelve a day), so a stable release that is 7 days old sits several pages
+  down. `releases/latest` returns one release (370 KB), but with a stable
+  release about every three days it is almost never 7 days old.
+- `git ls-remote --refs --tags https://github.com/openai/codex.git` returns
+  every tag, 1,663 of them in 118 KB, uses none of the API allowance and
+  needs no token (ran).
+- The signature bundle is a release asset of 8.5 KB, downloadable without
+  the API, and carries the time of signing.
+
+So discovery uses no token and at most one API request per upgrade attempt:
+
+1. **At most once every `check_interval_hours` (12)**, recorded in
+   `~/.local/state/codex-launch/install.json`; `make codex-update` forces a
+   check. In between the script prints its one "installed" line and touches
+   no network, as today.
+2. **Tags.** `/usr/bin/git ls-remote --refs --tags <the URL above>`, with an
+   environment built from nothing (`GIT_CONFIG_GLOBAL=/dev/null`,
+   `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`, a fixed `PATH`), HTTPS
+   as the only protocol allowed, and a timeout. **It is run from a new,
+   empty directory with repository discovery off** (review of revision 5,
+   B4): the working directory is one the installer has just made,
+   `GIT_CEILING_DIRECTORIES` names it so that git does not look above it,
+   and no `GIT_DIR` or `GIT_WORK_TREE` is passed. `chezmoi apply` can be
+   started from inside any repository, and a repository's own configuration
+   can rewrite the URL (`url.<base>.insteadOf`), name a credential helper
+   or a proxy, or set `core.sshCommand`; `GIT_CONFIG_GLOBAL` and
+   `GIT_CONFIG_NOSYSTEM` do not switch a local configuration off. With no
+   repository found, none applies. The installer's tests start it from
+   inside a repository whose configuration rewrites the URL and check that
+   the request still goes to the pinned one. Only lines whose ref is
+   exactly `refs/tags/rust-v<x>.<y>.<z>` are kept. Candidates are the
+   versions above the installed one, not on `packages.codex.skip`, and not
+   followed by a later `<x>.<y>.*` (a patch release replaces the release it
+   patches, whether or not the patch is old enough yet).
+3. **Age, as a hint.** Newest candidate first, at most ten: fetch its
+   `.sigstore` bundle and read `integratedTime`. No bundle (HTTP 404) means
+   the release or its assets are gone: next. Younger than `min_age_days`:
+   next. The first one old enough is the candidate for this run. A version
+   whose check is already recorded as held, for the lists and configuration
+   as they are now, is passed over with its one line (7.3), and the next
+   older one is tried: Linux moves as far forward as the rulings allow.
+4. **One API request**, `GET /repos/openai/codex/releases/tags/rust-v<V>`:
+   the release must exist, be neither a draft nor a prerelease, and have
+   been published at least `min_age_days` ago. A release that fails this was
+   withdrawn or is not what the tag list suggested: skipped. HTTP 403, 429
+   or 5xx: one line, exit 0, what is installed stays. No upgrade happens
+   without this answer.
+5. **Download and verify** (below), then the pre-switch check (7.3).
+
+**When the version that is installed turns out to be bad** (review of
+revision 5, B5). Two cases, and they are treated differently because one
+is his reviewed word and the other is something the network said.
+
+- **`skip` names the installed version.** `skip` means "never run this
+  version", and it is a value in this repo that went through the gate, so
+  here, and only here, `latest` moves backwards. At the next apply the
+  installer takes the newest kept install that is not on `skip` and not
+  below the baseline, runs the pre-switch check on it, and repoints
+  `current` on a pass, with one line:
+  `[install codex] Codex 0.174.0 is on the skip list. Back on 0.172.0.`
+  If there is no such install, or it does not pass, `current` is left
+  alone, the checker fails on a `current` whose version is on `skip`, and
+  the launcher refuses to start it:
+  `[install codex] Codex 0.174.0 is on the skip list and there is no earlier install to go back to. Codex will not start until a newer release passes, or mode: hold names a version.`
+  No answer is better than a version he has said is wrong. Nothing is
+  deleted; the skipped install stays on disk until `make codex-prune`. On
+  macOS under the cask there is no kept install, so a skipped cask version
+  is the refusal.
+- **The installed release has been withdrawn upstream.** At each check the
+  installer looks at the installed version too: its tag missing from the
+  tag list, its signature bundle answering 404, or the API reporting it as
+  gone, a draft or a prerelease (one more request, when the allowance has
+  one). Any of them prints one line at every apply until it stops being
+  true:
+  `[install codex] Codex 0.172.0 is installed and OpenAI no longer publishes it (tag gone). It keeps running. To leave it, add it to skip.`
+  **It keeps running**, because this signal comes from the network and
+  nothing verifies it: whoever can make a release look withdrawn could
+  otherwise take Codex away or push it back a version. Acting on it is one
+  gated line in `skip`. A patch release over the installed version needs
+  no line of its own: it is the next candidate.
+
+**What is trusted, and from when.** Nothing the installer fetches is trusted
+for what gets installed until `cosign` has passed. Before that, fetched data
+can only make the installer skip, wait or refuse:
+
+| What | From | Used for | Trusted |
+|---|---|---|---|
+| Tag names | `git ls-remote`, HTTPS | Which versions to look at | No: a hint. A false list can hide a release or name an old one; the installer never goes below what is installed |
+| `integratedTime` before verification | The bundle, a release asset | Skipping a release that is too young without downloading 190 MB | No: a hint. It is read again after verification |
+| `draft`, `prerelease`, `published_at` | The API | Refusing a withdrawn or young release | Only to refuse. They can never make a release acceptable |
+| Asset `digest` and `size` | The API | An early "this download is damaged" message | Only to refuse |
+| The archive | A release asset | What gets installed | **Only after `cosign verify-blob` exits 0** for the identity of this tag |
+| `integratedTime` after verification | The same bundle | **The age that counts.** The log's signature covers it, and `cosign` requires it to fall inside the certificate's ten-minute life (source, verbatim: `VerifySET` and `CheckExpiry` in cosign v3.1.6 [S31]) | As far as Sigstore is: the certificate authority and the log would both have to lie to backdate it. A re-signed or replaced asset has a new time, so "replaced since publication" needs no separate check |
+| Issuer, identity, repository, trigger | `packages.codex.signing`, his own commit | The values `cosign` must find | The trust anchor |
+| The `cosign` binary | sigstore's release, held to `packages.cosign.sha256` | Running the verification; it carries Sigstore's root of trust | The trust anchor: his hand check of the pin |
+
+**Verification, as the installer runs it (step 1.7).**
+
+- `cosign` is fetched only when there is something to verify, into
+  `~/.local/share/codex/tools/cosign-<version>-<sha12>`, never onto `PATH`.
+  Its SHA-256 is computed **on every use** and must equal
+  `packages.cosign.sha256.<arch>`, which must equal
+  `packages.cosign.verified_sha256.<arch>`. Either mismatch refuses, and so
+  does an empty value: with no vouched `cosign`, nothing installs, and the
+  script says so in one line, as it does today for an unverified pin.
+- The command, nothing added and nothing dropped:
+
+  ```
+  cosign verify-blob --bundle <asset>.sigstore \
+    --certificate-oidc-issuer <signing.issuer> \
+    --certificate-identity <signing.identity, with this version in it> \
+    --certificate-github-workflow-repository <signing.repository> \
+    --certificate-github-workflow-ref refs/tags/rust-v<version> \
+    --certificate-github-workflow-trigger <signing.trigger> \
+    <asset>
+  ```
+
+  The trigger is `push` (review of revision 5, B1): both bundles read
+  show it (observed), and the flag is among `verify-blob`'s documented
+  flags in v3.1.6 (source, verbatim: `doc/cosign_verify-blob.md` [S31]). It
+  refuses a signature made by the same workflow at the same tag when the
+  run was started some other way, by hand or by another workflow, which
+  the identity and the ref alone would accept.
+
+  Never `--insecure-ignore-tlog`, `--insecure-ignore-sct`, `--key` or a
+  `-regexp` form of an identity flag. No `--new-bundle-format`: it is not
+  among `verify-blob`'s documented flags in v3.1.6, whose code takes the
+  old-format path by itself when the bundle is not in the new format (source,
+  verbatim [S31]). Revision 4 and the comment in 1.2's `packages.yaml` still
+  name that flag; step 1.7 corrects the comment.
+- **Its environment is built from nothing**: a `HOME` and a `TUF_ROOT` that
+  are new, empty directories inside the staging directory, a fixed `PATH`,
+  and no other variable. cosign reads `SIGSTORE_ROOT_FILE`,
+  `SIGSTORE_REKOR_PUBLIC_KEY`, `SIGSTORE_CT_LOG_PUBLIC_KEY_FILE`, `TUF_ROOT`,
+  `TUF_MIRROR` and `TUF_ROOT_JSON`, each of which replaces part of what it
+  trusts (source, verbatim: `pkg/cosign/env/env.go` [S31]), and an inherited
+  one, or a `~/.sigstore` cache left by something else, would decide the
+  verification. Starting empty means every run fetches Sigstore's signed
+  metadata again, starting from the root built into the binary (inferred;
+  V30).
+- **The cost of starting empty, and what V30 has to settle** (review of
+  revision 5). A TUF client that remembers nothing cannot tell fresh
+  metadata from an old, validly signed copy replayed at it, so a new
+  `TUF_ROOT` per run may give up the rollback protection a kept one has
+  (the reviewer's inference; I agree, and have not run it). The reviewer's
+  remedy is a pinned `--trusted-root` file, and V30 evaluates it. One fact
+  against it, to check first: on the old-bundle path of `verify-blob` in
+  v3.1.6 the flag is refused outright, "--trusted-root only supported with
+  --new-bundle-format" (source, verbatim: `verify_blob.go` [S31]), and
+  Codex signs old-format bundles on purpose (above). If V30 confirms that,
+  the choices, in the order I would take them:
+  1. **A kept `TUF_ROOT` that only the installer writes**, under
+     `~/.local/share/codex/tools/`, which no sandbox can write once A5 is
+     in. It keeps rollback protection and costs a directory of state that
+     can go stale or be damaged; the installer falls back to refusing, not
+     to an empty one.
+  2. **Pinned key files** through `SIGSTORE_ROOT_FILE` and
+     `SIGSTORE_REKOR_PUBLIC_KEY`, vouched in Cramer's commit like the
+     `cosign` hash. No network for the roots at all, at the price of two
+     more hand-checked values that expire on Sigstore's schedule.
+  3. **An empty `TUF_ROOT` per run**, as drafted, with the weakness stated.
+
+  Until V30 has run, the design stays at 3 and `latest` is not on. Which
+  of the three it becomes is decided at the 1.7 gate with V30's result,
+  not by the engineer.
+- Exit 0 is the only pass. Anything else refuses the release for this run
+  with cosign's last line, sanitised. The installer itself exits 0 and
+  leaves the refusal in `last_attempt`, for `selftest-codex` to report
+  after it has checked `current` (below; A6). No result is kept against the
+  release, so the next check tries again. A network fault while cosign
+  fetches Sigstore's metadata looks the same to the installer, which has
+  only cosign's exit status and a message whose wording it should not
+  build on to tell them apart. It is recorded as `unverified`, the
+  integrity failure it might be, and not as `unreachable` (the table
+  below; R3). The installer has just reached GitHub in the same run when
+  it gets this far, so the case is a fault on Sigstore's side alone, and
+  with pinned key files (choice 2 above) cosign fetches no roots and the
+  case does not arise.
+- After a pass the installer reads the bundle again: `integratedTime` must be
+  at least `min_age_days` ago, and the hash in the log entry must be the
+  archive's. Then it unpacks, as built.
+
+**What an attacker can and cannot do.** "Signed" below means signed by
+`rust-release.yml` of `openai/codex` running at the tag being installed.
+
+| Attacker | Can | Cannot |
+|---|---|---|
+| **On the network path**, including one whose certificate the machine accepts (a proxy, a planted CA) | Stop upgrades, or delay them, by blocking or by replaying an old tag list. Hide that a release was withdrawn, so that a signed release OpenAI pulled is installed once it is old enough. Fail an apply. See which version is fetched | Get anything installed that is not signed. Install a version older than the one installed. Make a release look older than its signature. Change which signer is accepted. Supply its own `cosign`: the hash is pinned in this repo |
+| **In control of a GitHub release** of `openai/codex`, or of GitHub's storage, but not of the workflow | All of the above. Replace or delete assets, which refuses the release. Offer old signed assets under a new tag, which fails on the identity | The same list. An asset it replaces fails verification unless it is signed, and then it has a new signing time and waits `min_age_days` again |
+| **Able to push a `rust-v*` tag that runs the release workflow** on a commit of its choosing: a compromised maintainer account, CI, or an insider. (With the trigger pinned to `push`, B1, a run of that workflow started by hand at an existing tag no longer qualifies) | **Obtain a valid signature for anything.** `cosign` does not help: the identity names a workflow path and a tag, not what the workflow builds. The pre-switch check runs that binary, outside any sandbox, to read its help, so the check is itself code execution. After `min_age_days` the binary runs as Cramer | Skip the delay. That is the only control here: `min_age_days` for someone to notice, and the installer honours a withdrawal it can see (a deleted release or asset, a draft or prerelease flag, a patch release, an entry in `skip`) |
+| **In control of Sigstore's certificate authority or log** | Mint a certificate for the pinned identity, and so sign anything; it still has to be served, which takes one of the rows above | - |
+| **An agent's branch in this repo** | Propose a different signer, `cosign` hash, delay or mode | Land it unseen: every such value is a gate trigger, and the trust anchor needs a commit of Cramer's own (gate rules below) |
+| **A process running as Cramer outside a sandbox** (3.8) | Everything, as before: rewrite the installer's state, the kept installs, a probe record | - |
+
+Two things this table makes plain. The delay is the only defence against a
+release that is signed and bad, and it works only if the fault is noticed
+and the release is withdrawn in a way the installer can see. And the checks
+before the switch are not a defence against a hostile binary at all: they
+test whether an honest release changed something, and they execute it to
+find out.
+
 **The script as built** (`.chezmoiscripts/run_after_install-codex.py.tmpl`,
-Python, Linux only: it renders empty on macOS). It is `run_after_`, so it runs
-on every apply. In order; "refuse" is exit 1, and every refusal leaves
-`~/.local/share/codex` as it was:
+Python, Linux only: it renders empty on macOS). This is `hold` mode with
+Cramer's own verification, and it is what runs until step 1.7. It is
+`run_after_`, so it runs on every apply. In order; "refuse" is exit 1 as
+built, which stops the apply before the self-test and changes at step 1.5
+(A6, below), and every refusal leaves `~/.local/share/codex` as it was:
 
 1. An architecture other than `amd64` or `arm64` has no Linux release: one
    line, exit 0.
@@ -979,48 +1395,218 @@ on every apply. In order; "refuse" is exit 1, and every refusal leaves
 It does not use OpenAI's installer, which edits shell profiles and writes an
 auto-update marker [S25]. `check_for_update_on_startup = false`.
 
-**Probes run after the switch, not before. This differs from revision 3.**
-Revision 3 had the script probe the unpacked binary and switch `current` only
-on a pass, so a failed probe left the old version running. As built, the
-script switches and writes no probe record; the self-test (step 1.5) probes
-`current` afterwards, and until it records a pass the launcher refuses the new
-binary. I am keeping that for `hold` mode. A version change there is a gated
-edit to a pin Cramer verified, a failed probe leaves Codex refusing to start
-(no answer, not a wrong one), and the way back is to revert the pin: the kept
-install is repointed without a download and its old probe record still
-matches. **It is not acceptable for `latest` mode**, where an unattended
-upgrade that fails a probe would take Codex away. Probe-before-switch, at the
-point marked in the script's `install()`, is a precondition for building
-`latest`.
+**Codex has an update channel of its own, and this design only holds if it
+is off.** The review of step 1.4 found that a default Codex starts a
+background server whose updater runs that same installer script,
+`https://chatgpt.com/codex/install.sh`, five minutes after it starts and
+then hourly (7.2, item 3a; the review's reading of the source, nothing
+run). Everything in this section, the pinned signer, the delay, the check
+before the switch, is about one path by which a binary arrives. That
+updater is another, with none of them. So "the installer is the only thing
+that changes which Codex runs" is an invariant of `latest` and of `hold`,
+and it is held in four places: the managed configuration keeps the server
+from starting (`features.daemon_auto_start = false`); the managed settings
+file keeps its updater off however it was started; the launcher starts
+every session with `--no-daemon` and refuses the subcommands that start a
+server (6.3); and the checker fails, before and after a switch, on any sign
+that one ran (7.3, check 21). Two consequences for following releases:
+
+- **Each of those four is tied to a name a new version can change**: a
+  feature key, a JSON key, a flag, a path. A renamed feature key fails open
+  (7.2). That is why the checker reads the feature's state from the binary
+  and does not trust the file (7.3, check 18), and why a new feature that
+  is on holds the upgrade: `daemon_updates`, new in 0.173.0 and on by
+  default, is the first one it will meet, and nobody has read what it does.
+- **The launcher runs `current`, and only `current`.** If the updater ever
+  did run, what it installed would be somewhere else (`~/.codex/packages/`,
+  or wherever the script puts it), not the binary the launcher starts, as
+  long as nothing puts that location ahead of `~/.local/bin` on `PATH`. The
+  script edits shell profiles [S25], so that cannot be assumed either; the
+  checker's "`codex` on `PATH` is the launcher" line is what would notice.
+
+**Probes: after the switch as built, before it from step 1.7.** Revision 3
+had the script probe the unpacked binary and switch `current` only on a pass.
+As built, the script switches and writes no probe record; the self-test
+(step 1.5) probes `current` afterwards, and until it records a pass the
+launcher refuses the new binary. Revision 4 kept that for `hold` and made
+probe-before-switch a precondition for `latest`, where an unattended upgrade
+that fails a probe would take Codex away. **From step 1.7 both modes check
+before the switch**, because one way of activating a release is less to test
+than two:
+
+1. The verified archive is unpacked, stamped and renamed to its final
+   directory, `~/.local/share/codex/<version>-<sha12>/`. `current` is not
+   touched. The binary is checked at the path it will run from.
+2. The installer runs the deployed checker on it,
+   `~/.local/bin/codex-selftest --binary <that directory>/bin/codex` (7.3).
+   The checker does not read `current` at all.
+3. **Pass** (exit 0): the checker has written the probe record for that
+   binary. The installer repoints `current` in one rename, then asks the
+   launcher for its key (`codex --launcher-probe-key`) and requires the new
+   binary's hash and an existing record; if not, it points `current` back
+   and refuses. It keeps the two newest earlier installs.
+4. **Held** (exit 3): the new version has something nobody has judged (7.3).
+   `current` stays. One line, exit 0:
+   `[install codex] Codex 0.174.0 is held: 2 items nobody has judged (flag --cloud, flag --env). Still on 0.172.0. See: codex --launcher-status`.
+   The checker has recorded what it found, against the lists and the
+   configuration as they are now. The directory is kept, so when a ruling
+   changes either, the next apply checks it again without a download.
+5. **Fail** (any other exit): a probe failed on the new binary. `current`
+   stays, one line, and the result is recorded the same way so that
+   the 190 MB is not fetched again until something changes. **The installer
+   still exits 0** (next paragraph).
+6. A machine with nothing installed takes the baseline version first (above)
+   through the same steps. If that is held or fails there is no Codex on the
+   machine, which is the state today.
+
+**A candidate that fails must not cost the check of `current`** (review of
+revision 5, A6). The two after-scripts run in name order, `install-codex`
+then `selftest-codex`, and chezmoi stops at the first script that exits
+non-zero: the later one does not run (ran, chezmoi 2.74.1, two scratch
+scripts). As first drafted, a candidate that failed verification or a probe
+made the installer exit 1, and the self-test of the version actually in use
+was skipped in that apply; if the same apply had changed the configuration,
+`current` was left without a record and Codex refused to start, for a
+release it was not even running. So:
+
+- **The installer exits 0 on every outcome that is about a candidate**:
+  unreachable, withdrawn, too young, unverifiable, `cosign` missing or
+  unvouched, a bad archive, held, failed. It prints its one line and writes
+  the outcome into `install.json` (`last_attempt`: the version, the result,
+  the reason, the time). It exits non-zero only when it cannot write that
+  state.
+- **`selftest-codex` runs next, always, and checks `current` first.** Then
+  it reads `last_attempt`, and if this apply's attempt ended in an
+  **integrity failure** it prints the line again and exits 1. The apply
+  still ends in an error for a release that failed; it ends there after
+  `current` has been checked and has its record.
+- **Which results end the apply in an error, and which do not**
+  (re-review of revision 5, R3). If every result did, every apply would
+  end in an error for as long as a release is merely waiting, and an error
+  that is always there stops being read. `last_attempt.result` is one of:
+
+  | Result | Meaning | `selftest-codex` exits 1 |
+  |---|---|---|
+  | `none`, `installed` | Nothing to do, or the switch was made | No |
+  | `unreachable` | No network, a timeout, HTTP 403, 429 or 5xx, from GitHub or while fetching `cosign` | No |
+  | `too-young`, `withdrawn`, `skipped` | Not old enough yet; gone, a draft, a prerelease or replaced by a patch release; on `skip` | No |
+  | `held` | The checker found only items nobody has judged (exit 3) | No |
+  | `unvouched` | `packages.cosign.verified_sha256` or a `signing` value is empty; as built, `verified_sha256` for the pin is empty | No |
+  | `unverified` | `cosign` did not exit 0: a refused signature, identity, trigger or bundle, or `cosign` unable to finish | **Yes** |
+  | `bad-tool` | The fetched `cosign` does not have the pinned hash | **Yes** |
+  | `bad-archive` | The archive's hash is not the one in the log entry or in the pin; the unpack refused an entry; a directory in the way without this archive's stamp | **Yes** |
+  | `failed` | The checker failed on the candidate (exit 1), or the launcher did not confirm the switch and `current` was put back | **Yes** |
+  | `bad-pin` | `packages.codex` or `packages.cosign` is malformed | **Yes** |
+
+  The five that do not are states a correct setup sits in for days; each
+  still prints its one line at every apply. The five that do mean
+  something was not what it claimed to be, or that this repo's own values
+  are wrong.
+- **Step 1.5 makes the same change to the installer as built**, whose
+  refusals (a malformed pin, a directory in the way, a bad checksum, a
+  hostile archive) exit 1 today. It is the one change 1.5 makes to the
+  installer.
+- **What a remembered result suppresses.** A `held` or `failed` result
+  kept for a candidate suppresses the download of that archive and nothing
+  else. It never suppresses the check of `current`. And the two are
+  re-checked differently, from the copy already on disk: a held candidate
+  when the lists or the configuration change, since its findings cannot
+  change otherwise; a failed one at every check interval, since a probe
+  can fail for a reason outside the release (`bwrap`, AppArmor, a full
+  disk). The second half is my reading of the review's "a `failed` record
+  suppresses the download, never the re-check".
+
+**The install log** (review of revision 5, B2). Under revision 4 every
+archive that ever ran was a hash in a commit of Cramer's: the history of
+`packages.yaml` was the record of which Codex ran when. `latest` removes
+that commit, and with it the record. In its place the installer keeps
+`~/.local/state/codex-launch/installs.jsonl`, one JSON object per line:
+
+- **Written** once for every release that reached verification, whatever
+  came of it, and again when `current` moves, including a move back under
+  `hold`.
+- **Fields:** the time (PT); the mode; the version; the archive's SHA-256;
+  the transparency log's index for the signature and its signing time
+  (`integratedTime`); the `cosign` version and hash that verified it; the
+  release's `published_at` as the API gave it; the checker's result, with
+  the number of findings; the time `current` was switched, or null; and the
+  version `current` pointed at before.
+- **Append-only by construction of the writer**: opened for append, one
+  line per write, never rewritten or truncated by the installer, and
+  **`make codex-prune` does not touch it**, nor does anything else here.
+  It grows by a few hundred bytes per release.
+- **What it is worth.** A sandboxed agent cannot write it (the directory is
+  among the `read` extras). A process running as Cramer outside a sandbox
+  can, as it can everything else (3.8), so the file is a record and not
+  evidence against that process. The log index is what makes a line
+  checkable later by someone else: the entry it names is in a public log
+  the machine does not control.
+- `codex --launcher-status` prints the last line.
+
+Only the installer writes `current`, and only the checker writes probe
+records. The way back from a bad upgrade is `mode: hold` with the earlier
+`version`: the kept install is repointed without a download, and it passes
+the check again unless the configuration has moved past it.
 
 **`cosign` itself** is the one binary whose trust is a hand-set pin (N5).
 `packages.cosign` holds a version, a `sha256` and a `verified_sha256` per
-architecture, shaped like `packages.codex`. As built **nothing reads it and
-nothing installs `cosign`**: in `hold` mode the check is Cramer's, by hand, and
-it does not depend on the machine, so one verification on his Mac is carried to
-Linux by the SHA-256 pin. The steps are in the comment on `packages.codex` in
-`packages.yaml`; what the reviews fixed about them:
+architecture. As built **nothing reads it and nothing installs `cosign`**;
+from step 1.7 the installer fetches it and runs it as described above. The
+hashes pinned on the 1.2 branch for v3.1.6 are the ones GitHub's API reports
+for that release's `cosign-linux-amd64` and `cosign-linux-arm64` today
+(observed 2026-12-06 [S34]; integrity only). **Vouching for it is Cramer's,
+once per `cosign` version**, and it does not depend on the machine: one check
+on his Mac is carried to Linux by the SHA-256. The steps are in the comment
+on `packages.cosign` in `packages.yaml`; what the reviews fixed about them:
 
-- Use a `cosign` from an origin that is not Codex's: `brew install cosign`, or
-  `go install` of the pinned version through the Go checksum database.
-- `cosign verify-blob` with the exact `--certificate-identity` and
-  `--certificate-oidc-issuer`, plus
-  `--certificate-github-workflow-repository openai/codex` and
-  `--certificate-github-workflow-ref refs/tags/rust-v<version>`. Never
-  `--insecure-ignore-tlog`. If `cosign` rejects `--new-bundle-format=false`,
-  retry without that one flag; never drop or loosen an identity flag.
-- Before `packages.cosign.verified_sha256` is filled, the pinned
-  `cosign-linux-<arch>` is checked with that independent `cosign` against its
-  own release signature, never with the binary being checked. `latest` mode
-  must refuse a `cosign` whose `verified_sha256` is not its `sha256`.
+- Use a `cosign` from an origin that is not this pin's: `brew install cosign`,
+  or `go install` of the pinned version through the Go checksum database.
+- With that independent `cosign`, check the pinned `cosign-linux-<arch>`
+  against its own release bundle (`cosign-linux-<arch>.sigstore.json`), with
+  the identity sigstore publishes for its releases, never with the binary
+  being checked. Then put its SHA-256 in `packages.cosign.verified_sha256`.
+  I did not find that identity in the cosign README at v3.1.6. **Finding it
+  is a precondition, not a note** (review of revision 5, B3; the first
+  draft let step 1.7 "say it could not"). Without a primary source from
+  sigstore for the identity its releases are signed with, the check above
+  compares the binary with an identity somebody guessed or copied from the
+  bundle being checked, which vouches for nothing. So: step 1.7 finds the
+  page, on a sigstore-owned site or repository, names it in the comment on
+  `packages.cosign` with the date it was read, and Cramer checks against
+  that. If no such page can be found, **the pin cannot be vouched and
+  `latest` stays off**; Codex on Linux then stays on `hold` with his hand
+  verification per version, as built, and the question returns to design
+  (a different verifier, or a `cosign` taken from a channel that has its
+  own provenance, such as the Go checksum database, are the two directions
+  I would look at).
+- In the same commit he fills `packages.codex.signing`: the issuer, the
+  identity with `{version}` where the version goes, the repository and the
+  trigger. The
+  values are the ones in the two bundles above. This is the other half of
+  the trust anchor: which signer the vouched tool must find.
+- Never `--insecure-ignore-tlog`; never drop or loosen an identity flag.
+
+A new `cosign` version is needed only when the pinned one stops verifying
+(Sigstore retires what it relies on, or Codex's bundles change format). The
+installer then refuses every new release and the installed Codex keeps
+running, until he vouches for another.
 
 **Gate rules for the two pins** (from the reviews of step 1.2, restated by
-the review of this revision, C9):
+the review of revision 4, C9; rules 4 to 6 and the split in rule 2 are new
+in revision 5, and rules 3, 5 and 6 carry the changes its review required):
 
 1. **Any change to `packages.codex` or `packages.cosign` is a security-gate
-   trigger.** These blocks decide which binary runs on regulated repos.
-2. **`verified_sha256`, `macos_team_id` and `signing.*` arrive only in a commit
-   of Cramer's own.** Each records something a person checked. The test has
+   trigger.** These blocks decide which binary runs on regulated repos. That
+   includes `mode`, `version`, `min_age_days`, `check_interval_hours` and
+   `skip`: an agent's branch may propose any of them, and each is reviewed.
+   A branch that lowers `min_age_days` or changes `mode` says so in its
+   first line.
+2. **The trust anchor arrives only in a commit of Cramer's own:**
+   `packages.cosign.verified_sha256`, `packages.codex.signing.*` and
+   `packages.codex.macos_team_id`, and, until step 1.7 removes it,
+   `packages.codex.verified_sha256`. Each records something a person checked.
+   **`packages.codex.version` is no longer one of them from step 1.7**: the
+   installer verifies whatever version it names. The test has
    two halves and needs both (D2): the value was introduced by a **non-merge
    commit on the first-parent line of his branch, and that commit's author
    and committer addresses are his**. What each half does not catch:
@@ -1039,17 +1625,91 @@ the review of this revision, C9):
 
    An agent branch that fills in or changes one of these values is refused,
    not reviewed. No agent copies `sha256` into `verified_sha256`.
-3. **Two more gate triggers in this repo:** any change to
-   `.chezmoidata/agent-secrets.yaml`, which decides what both tools may read,
-   and any change to the lines of `AGENTS.md` that state these rules. The
-   `agent-secrets.yaml` trigger starts when step 1.3 lands, and its line in
-   `AGENTS.md` is not written until step 1.5: in between, the orchestrator
-   applies it by hand.
+3. **More gate triggers in this repo:** any change to
+   `.chezmoidata/agent-secrets.yaml`, which decides what both tools may read;
+   to anything under `.chezmoitemplates/agent-secrets/`, which holds the two
+   partials that turn that list into denies (`claude-read-denies` for
+   Claude, `codex-deny-tables` for the Codex profiles); to
+   `tests/golden/claude/settings-deny-floor.json`, the floor the rendered
+   deny list is held to; and to the lines of `AGENTS.md` that state these
+   rules. A change to a partial or to the floor can take a deny away with
+   the list untouched, which is why the directory is named whole and not
+   file by file (review of revision 5, A2: the first list left
+   `codex-deny-tables` out). The
+   secrets triggers are in force now that step 1.3 is on `main`; their lines
+   in `AGENTS.md` are not written until step 1.5, and in between the
+   orchestrator applies them by hand.
+4. **A ruling goes through the gate** (7.4). A ruling is the change that lets
+   a held version through: a word placed in one of the launcher's sets, a
+   feature added to the judged list, or a key set in the managed
+   configuration. An agent may prepare one; nothing in it needs a commit of
+   Cramer's own. The reviewer checks each new entry against the source at
+   the tag, verbatim, not against the summary the checker printed. **The
+   first line of a ruling says which of its entries let something pass**
+   (review of revision 5, A3), as against the ones that refuse:
+   `ruling 0.174.0: passes feature mcp_connection_sharing; refuses --cloud, --env`.
+   A ruling that passes nothing says "passes nothing". The line is checked
+   against the diff of the floor file (rule 6), which cannot be worded
+   around.
+5. **The launcher, the checker and the installer are gate triggers as
+   files** (`dot_local/bin/readonly_executable_codex.tmpl`,
+   `dot_local/bin/readonly_executable_codex-selftest.tmpl`,
+   `.chezmoiscripts/run_after_install-codex.py.tmpl`,
+   `.chezmoiscripts/run_after_selftest-codex.py.tmpl`): together they decide
+   which binary runs and what it is started with. **So is everything under
+   `private_dot_codex/` and under `.chezmoitemplates/codex/`, named as
+   directories** (review of revision 5, A2). Each file there can remove a
+   deny, add an `allow`, or open a second way for a binary to arrive:
+   `modify_private_config.toml` decides what survives in `config.toml`;
+   `solo.config.toml.tmpl` picks a permission profile; `rules/envious.rules.tmpl`
+   is where an `allow` rule would be written; `.chezmoitemplates/codex/config.toml`
+   and `app-server-daemon/settings.json` keep Codex's own updater and its
+   daemon off (7.2, item 3a). A file added to either directory later is a
+   trigger without anyone remembering to list it. **Wherever the launcher's
+   lists live is a trigger too**: they are constants in the launcher today,
+   and if they move to a data file (6.4), that file, and the floor file of
+   rule 6, carry the same rule from the commit that moves them.
+6. **The launcher is held to a floor file, and the floor is a trigger**
+   (review of revision 5, A3). "A ruling only ever adds a refusal or moves
+   a word between sets" was prose in the first draft of this revision;
+   nothing stopped a change from quietly dropping a refused word. Step 1.5
+   adds `tests/golden/codex/launcher-floor.json`, in the manner of the
+   Claude deny floor of step 1.3:
+   - **What it holds**, in two halves. *Refuses*: every refused word (the
+     refused and unjudged flags, the short-flag rule, the refused and
+     unjudged subcommands, the refused verbs under each subcommand) and
+     every refused environment name and the refused prefix. *Passes*: the
+     `-c` key allowlist, the environment exceptions, the features judged
+     acceptable when on (`JUDGED_FEATURES_ON`), the managed keys a
+     version is allowed not to know (`MANAGED_KEY_VERSIONS`; 7.3), **the
+     judged approval values, and `JUDGED_HELP`** (re-review of revision 5,
+     R2): a new approval value lets a way of approving through, and a new
+     help digest lets a changed word through, so each is a line added that
+     the ruling's first line has to name. The help texts those digests are
+     of sit beside the floor in `tests/golden/codex/judged-help.json` (7.3,
+     check 1).
+   - **`tests/golden/codex/` is a gate trigger as a directory** (R2), for
+     the floor, the help texts and whatever joins them.
+   - **The test** (in `make test`, on the source tree, no Codex needed)
+     loads the launcher as a module and requires **equality** in both
+     halves. So a refusal cannot be removed, and a key, a variable, a
+     feature or a tolerated key cannot be let through, without the floor
+     changing in the same commit.
+   - **What a reviewer reads:** the floor's diff. A line removed from the
+     *refuses* half, or a line added to the *passes* half, lets something
+     pass, and has to be named in the ruling's first line (rule 4). The
+     other two directions are tightenings.
+   - A word moved from an unjudged set to a known one is a line removed
+     from the floor: it is the commonest way a ruling lets something pass.
+   - If the launcher becomes an allowlist (N19), the *passes* half grows to
+     hold everything the launcher will let through and becomes a ceiling,
+     and the word lists leave the *refuses* half. 6.3.1 has the table for
+     each variant.
 
 Nothing enforces these rules mechanically today:
 `tests/codex-install-test.py` checks only that `verified_sha256` is empty or
 equal to `sha256`, and the Claude orchestrator's gate section does not name the
-pins. Step 1.5 writes the three rules into this repo's `AGENTS.md`, read from
+pins. Step 1.5 writes the rules into this repo's `AGENTS.md`, read from
 Cramer's branch as the marker is (they are this repo's triggers, so they
 belong there and not in the user-level orchestrator text; if he prefers the
 orchestrator text, it is the same few sentences). On the Codex side this repo
@@ -1075,23 +1735,100 @@ suggests `kernel.apparmor_restrict_unprivileged_userns=0`, which OpenAI's page
 offers as a fallback, and the self-test fails if that sysctl reads 0 on a
 release whose default is 1.
 
-**macOS.** The cask stays, so macOS runs whatever version Homebrew has, not
-the pin (N11). Homebrew checks the cask's SHA-256. The self-test
-additionally runs `codesign --verify --strict` and compares the Team ID with
+**macOS.** The cask stays, so macOS runs whatever version Homebrew has
+(N11). Homebrew checks the cask's SHA-256. The checker additionally runs
+`codesign --verify --strict` and compares the Team ID with
 `packages.codex.macos_team_id` (V24; step 1.5 adds the key, which step 1.2 did
-not need). An empty value fails the self-test (C8), so Codex does not start on
+not need). An empty value fails the check (C8), so Codex does not start on
 a Mac until Cramer has pinned the ID, in a commit of his own (gate rule 2
 above). Reading the ID from the installed binary
 alone is trust on first use, so before it is pinned it is cross-checked against
 the Team ID on another OpenAI-signed app obtained separately. I did not find the
 ID in a primary source and have not written one here.
 
-**What is lost against his answer ("latest release")**: a 7-day lag; a hold on
-one version until V16; a refusal, with the old version kept, whenever OpenAI
-changes the archive layout or the signing workflow. **What is lost against a
-pin**, once `latest` is on: two machines can run different versions, and a
-release can change rule or sandbox behaviour under him, caught only by what the
-probes cover.
+**macOS already follows the latest release, and that is the problem to
+reconcile with N11.** What the cask does, observed on 2026-12-06 [S21]: it
+was at 0.174.0, the release of two days before; it downloads
+`codex-package-<arch>-apple-darwin.tar.gz` from the same GitHub release and
+holds it to a SHA-256 in the cask; it links `bin/codex` into Homebrew's
+`bin`. The macOS assets have no `.sigstore` bundle, so there is nothing for
+`cosign` to check.
+
+**Which binary the launcher runs on macOS, stated plainly** (the review of
+step 1.4 asked): `/opt/homebrew/bin/codex` on arm64 and `/usr/local/bin/codex`
+on amd64, a rendered absolute path, which is the link the cask makes into
+its own package directory (6.3, check 1; read in the launcher at 84e700b).
+**The cask is not pinned.** `brew upgrade`, and the `brew bundle` this
+repo's package script and `make brew` run, replace what that link points
+at, with no part played by the installer or the launcher: on macOS Homebrew
+is an update path outside the launcher. What the launcher does about it is
+after the fact: the probe record is keyed to the binary's hash, so the
+replaced binary does not start until the checker has passed on it. What it
+does not do is choose the version, delay it, or keep the old one. And
+Homebrew's link is itself on `PATH`, behind `~/.local/bin`; run by its full
+path it starts Codex with no launcher at all, as 6.3 says of any direct
+path.
+
+Against the Linux design that leaves three differences:
+
+| | Linux, `latest` (step 1.7) | macOS, the cask |
+|---|---|---|
+| Who built it | `cosign`, identity pinned to the tag | Homebrew's SHA-256 (the cask maintainers' record of what GitHub served), and Apple's signature with the pinned Team ID |
+| Delay | `min_age_days`, from the signing time | None: the version changes whenever `brew upgrade` or `brew bundle` runs |
+| When a new version is held or fails | The old version keeps running | **Nothing keeps running**: Homebrew has replaced the old version, and the launcher refuses the new one |
+
+N11 is decided (2026-12-06): a Mac refuses to start a Codex version that has
+not passed the checks. Revision 5 changes what "passed" means, the same way
+on both systems: no longer "is version 0.172.0" (old check 14 of 7.3), but
+"the checker passed on this binary". So a cask upgrade that adds nothing
+unjudged starts with nobody involved, and one that adds something leaves
+Codex on the Mac refusing to start, with the launcher's one line, until the
+ruling lands. By the second finding at the top that will be most upgrades,
+and it is the state at the merge of 1.5: the cask is at 0.174.0, which has
+`--cloud`, `--env` and six features on by default that were off or absent in
+0.172.0 (7.4).
+
+**The delay protects Linux only** (the reviewer of revision 5). On the Mac
+a cask version a few hours old is executed by the checker at the next
+apply, outside any sandbox and before anyone has had time to notice a bad
+release. Failing closed is the safe direction for what `codex` then
+starts, but it is not a defence for the checker's own run. The reviewer's
+recommendation on N18 is that step 1.8 is built before Codex is used on
+the Mac for regulated repos; that is Cramer's to decide (section 8).
+
+**Step 1.8, optional unless he decides otherwise, gives the Mac the Linux
+behaviour** (N18). The
+installer, which renders empty on macOS today, gains one more source of a
+release: the cask's own package directory.
+
+1. Candidate: the directory Homebrew's `bin/codex` resolves into
+   (`Caskroom/codex/<version>/`). Nothing is downloaded.
+2. Who built it: `codesign --verify --strict` and the pinned Team ID on every
+   executable in it. Age: one API request for the release of that version,
+   `published_at` at least `min_age_days` ago. There is no signing time to
+   read on macOS, so here the age is GitHub's word (weaker than Linux, and
+   said so).
+3. Copy the tree to `~/.local/share/codex/<version>-<sha12>/`, plain files
+   and directories only, as the unpack step requires; stamp it.
+4. The pre-switch check, then `current`, exactly as on Linux.
+
+The launcher on macOS then runs `~/.local/share/codex/current/bin/codex`, as
+on Linux, and never the cask's binary directly. A `brew upgrade` changes
+nothing until the new version is old enough and has passed, and the copy
+that last passed keeps running. Costs: a macOS code path only Cramer can run
+for real; whether the package works from a copied directory is unverified
+(V33); Homebrew's own `bin/codex` is still on disk and still skips the
+launcher, as today. The alternative of dropping the cask and downloading the
+macOS archive directly is not proposed: it gives up Homebrew's digest and
+adds a download path, for the same Apple signature.
+
+**What is lost against his answer ("latest release")**: a 7-day lag; a
+version held back whenever it adds something nobody has judged, which by the
+evidence is most of them, until a ruling goes through the gate; a refusal,
+with the old version kept, whenever OpenAI changes the archive layout or the
+signing workflow. **What is lost against a pin**: two machines can run
+different versions, and a release can change behaviour under him in a way no
+check sees (7.4).
 
 ### 6.3 The launcher (R4)
 
@@ -1125,7 +1862,10 @@ in the order `main()` makes them:
    `allow` on a command outside that set, so one on `curl`, `cat`, `ssh`,
    `docker`, `find` or `kubectl` passes; and a rule not spelled as a direct
    `prefix_rule(...)` call, so an aliased one (`r = prefix_rule; r(...)`)
-   passes unread. Check 16 of 7.3 and N14 are the answer to both.
+   passes unread. Check 16 of 7.3 answers both in the self-test, and from
+   step 1.5 the launcher itself refuses any `allow` that is not on the 5.4
+   list and any statement that is not a plain `prefix_rule(...)` call (N14,
+   decided 2026-12-06).
 7. **Project** (3.6): refuse when the working directory (the last `-C`/`--cd`,
    else the current one), any directory above it, or the main checkout of its
    linked worktree is marked trusted **and** a `.codex` exists at or above it,
@@ -1133,7 +1873,9 @@ in the order `main()` makes them:
    wide reading, held until V7 says how Codex keys trust.
 8. **Probe record**: one must exist for this binary and this configuration
    (below). None: refuse and say `make codex-selftest`. This is what catches
-   `brew upgrade` swapping the binary, or an edited config.
+   `brew upgrade` swapping the binary, or an edited config. From step 1.5 the
+   record must also name the launcher's lists as they are now ("Following
+   versions", below).
 
 **How arguments are read.** Codex's grammar is not known to the launcher, so
 every token before a bare `--` is read as if it could be a flag or a
@@ -1148,10 +1890,11 @@ after `--`. Names are those of Codex 0.172.0.
 | (short form) | `-s <mode>`, `-s<mode>`, `-s=<mode>` | Any token beginning `-s` that is not a long flag |
 | `UNJUDGED_FLAGS` | `--cyber-access-program`: its effect is undocumented | As `REFUSED_FLAGS`, until step 1.5 judges it |
 | **Not refused yet**; step 1.5 adds them to `REFUSED_FLAGS` (C6) | Three hidden flags of `login`: `--experimental_issuer <URL>` and `--experimental_client-id`, which redirect sign-in, and the deprecated `--api-key [VALUE]`, which puts a key on the command line (source; the spellings are confirmed in the source before they are added). All three pass today (ran) | As `REFUSED_FLAGS` |
+| **Not refused yet, and not in 0.172.0**; step 1.5 adds them to `REFUSED_FLAGS` (revision 5) | `--cloud` ("Open the session on Codex Cloud") and `--env <ENV_ID>` ("Use this saved Cloud environment when starting a thread with --cloud"), new in 0.174.0 on the commands that open a session (source, verbatim: `codex-rs/utils/cli/src/cloud_options.rs` at `rust-v0.174.0`). The launcher refuses the `cloud` subcommand for sending work off the machine; this flag does the same and passes today. The Mac's cask is at 0.174.0 | As `REFUSED_FLAGS` |
 | `REFUSED_SUBCOMMANDS` | `cloud`, `cloud-tasks`, `update`, `app-server`, `remote-control`, `tcp-tunnel`, `exec-server`, `responses-api-proxy`, `apply`, `a`, `git-credential` | The whole word |
 | `REFUSED_VERBS` | After `features`: `enable`, `disable`. After `mcp`: `add`, `remove`, `login`. After `plugin`: `add`, `remove`, `upgrade`, which also covers `plugin marketplace add`, `upgrade`, `remove` | The second word anywhere after the first; a flag may sit between them. `list` and `get` pass |
 | `ALLOWED_CONFIG_KEY` | Every `-c`/`--config` override whose key is not `model`, `model_reasoning_effort`, `model_reasoning_summary` or `tui.<name>` (any depth). A key with no `=`, a quoted key and an empty one are refused | Spellings `-c k=v`, `-ck=v`, `-c=k=v`, `--config k=v`, `--config=k=v`. The key is trimmed, split at the first `=` and matched whole |
-| `REFUSED_ENVIRONMENT_NAMES`, `REFUSED_ENVIRONMENT_PREFIX` | `OPENAI_BASE_URL`; every variable whose name begins `CODEX_`, except `CODEX_HOME` (`ALLOWED_ENVIRONMENT_NAMES`) | Set counts, even to the empty string. `CODEX_HOME` is honoured today, **and that is a gap (D1)**: the digest and the record's path do not depend on which directory holds the files, so a second home that copies the managed files starts on `~/.codex`'s record, with its own plugins, `agents/`, `skills/` and extra `[projects]` keys never self-tested (ran). The 1.5 launcher change refuses a `CODEX_HOME` that does not resolve to the default home |
+| `REFUSED_ENVIRONMENT_NAMES`, `REFUSED_ENVIRONMENT_PREFIX` | `OPENAI_BASE_URL`; every variable whose name begins `CODEX_`, except `CODEX_HOME` (`ALLOWED_ENVIRONMENT_NAMES`). From step 1.5 also the proxy, certificate and log variables of N12 (decided 2026-12-06): `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and their lowercase forms, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `RUST_LOG` | Set counts, even to the empty string. `CODEX_HOME` is honoured today, **and that is a gap (D1)**: the digest and the record's path do not depend on which directory holds the files, so a second home that copies the managed files starts on `~/.codex`'s record, with its own plugins, `agents/`, `skills/` and extra `[projects]` keys never self-tested (ran). The 1.5 launcher change refuses a `CODEX_HOME` that does not resolve to the default home |
 
 **Let through, by the reviewer's ruling:** `-p`/`--profile` (a profile is a file
 under `$CODEX_HOME`, so it is in the digest; safe only because step 1.5 fails
@@ -1171,11 +1914,19 @@ word, so a subcommand in no refused set goes through. `agents`, `app`,
 `migrate-nfs-db` exist at the tag (source), and nobody has ruled on them. Six
 were put through the launcher and all passed: `agents`, `app`, `archive`,
 `delete --force <uuid>`, `debug clear-memories`, `migrate-nfs-db` (ran). Step
-1.5 closes this (7.3, check 2; N15).
+1.5 closes this (7.3, check 2). Decided on 2026-12-06 (N15): `archive`,
+`unarchive` and `delete` pass; `app`, `debug`, `migrate-nfs-db`,
+`migrate-rollouts` and `agents` are refused; each placement is still to be
+confirmed against the source at the 1.5 gate. The enum itself I have now
+seen verbatim: it has 31 variants at `rust-v0.172.0`, and every one is in a
+refused set, in the let-through list above, among these eight, or is the
+hidden `execpolicy`. `app` is compiled only for macOS and Windows, so help
+on Linux does not show it (source, verbatim: `codex-rs/cli/src/main.rs`).
 
-**`mcp logout` passes, and nobody ruled on it** (N9). The review's list of
-`mcp` verbs to refuse was `add`, `remove`, `login`; the test suite asserts
-`mcp logout <name>` launches.
+**`mcp logout` passes today.** The review's list of `mcp` verbs to refuse was
+`add`, `remove`, `login`, and the test suite asserts `mcp logout <name>`
+launches. Decided on 2026-12-06 (N9): refused. Step 1.5 adds `logout` to the
+`mcp` entry of `REFUSED_VERBS` and changes that test.
 
 `KNOWN_FLAGS` holds the 0.172.0 flags **the engineer let through. No review
 ruled on its members** (C2); the review accepted only that nothing reads the
@@ -1187,8 +1938,9 @@ set at run time. It is `--config`, `--profile`, `--cd`, `--model`, `--image`,
 `--all`, `--help`, `--version`. It exists so that step 1.5 can tell a flag
 nobody listed from one that was (7.3), and 1.5 is where each member is judged.
 
-**Three of them pass today and should not (review, C2; N13).** They move to
-`UNJUDGED_FLAGS`, which refuses them, in the 1.5 launcher change:
+**Three of them pass today and should not (review, C2).** Decided on
+2026-12-06 (N13): refused. They move to `UNJUDGED_FLAGS`, which refuses
+them, in the 1.5 launcher change:
 
 - `--oss` ("Use open-source provider") and `--local-provider` (picks lmstudio
   or ollama) (source). They send requests to another provider, while
@@ -1211,7 +1963,8 @@ on the command line, prints `binary`, `binary_sha256`, `config_sha256` and
 a hash. It exits 126 with no binary, or with a `config.toml` that does not
 parse. With no `config.toml` at all it answers, and the key is then the hash
 of an empty configuration (ran); the self-test has to treat that case as a
-failure itself (7.3).
+failure itself (7.3). That is the record as built; step 1.5 changes it
+("Following versions", at the end of this section).
 
 - **Binary hash:** of the real binary's bytes, symlinks resolved. Cached in
   `~/.local/state/codex-launch/binary-hash.json` against path, size, mtime,
@@ -1222,7 +1975,9 @@ failure itself (7.3).
   byte for byte, every other top-level `*.toml` under `$CODEX_HOME` (profiles,
   and `managed_config.toml` or `requirements.toml` should a version read them
   there); any top-level `hooks.*` file; every `rules/*.rules` except
-  `default.rules`.
+  `default.rules`. From step 1.5 also `app-server-daemon/settings.json`,
+  byte for byte, with a missing file digested as missing and not as empty
+  (the review of step 1.4; 7.2).
 
 **What the digest does not cover, and what answers for each:**
 
@@ -1256,6 +2011,358 @@ pulled `.codex/`, an "always allow" answered in a hurry. Zed's `codex-acp` does
 not go through it, and neither does a `PATH` that lacks `~/.local/bin`, such as
 an IDE's.
 
+**Following versions: the lists are not tied to a version, the record is
+tied to the lists (revision 5).** Revision 4 had the launcher's lists read
+from one version's source and planned a constant naming that version, with
+the self-test failing on any other (old check 14). That cannot follow a
+moving version. What replaces it:
+
+- **The lists are cumulative.** A word stays refused whether or not the
+  running version still has it, and a ruling only ever adds a word or moves
+  one between sets. That is enforced, not only said: the launcher's refused
+  sets, its `-c` allowlist and its environment exceptions are held equal to
+  a floor file by a test, and the floor is a gate trigger (6.2, rule 6;
+  review of revision 5, A3). Nothing in the launcher asks which version it
+  is starting.
+- **What ties a binary to the lists is the probe record.** The record says:
+  the visible surface of *this binary* was compared with *these lists*, under
+  *this configuration*, and every probe passed. So the record gains a fifth
+  required key, and `schema` becomes 2:
+
+  ```
+  {"schema": 2, "result": "pass", "binary_sha256": "<64 hex>",
+   "config_sha256": "<64 hex>", "surface_sha256": "<64 hex>", ...}
+  ```
+
+  `surface_sha256` is the launcher's own digest of everything a ruling can
+  change: `REFUSED_FLAGS`, `KNOWN_FLAGS`, `UNJUDGED_FLAGS`, the three
+  subcommand sets, `REFUSED_VERBS` and the allowed verbs, the judged approval
+  values, which known flags take a value, `JUDGED_FEATURES_ON`, the `-c` key
+  list, the environment sets, `JUDGED_HELP`, `MANAGED_KEY_VERSIONS` and the
+  flags the launcher adds to a start itself, as canonical JSON, **plus the
+  SHA-256 of the deployed checker file**, `~/.local/bin/codex-selftest`.
+  The first draft had a check-suite number there, bumped by hand; the
+  reviewer of revision 5 recommended the file's hash instead, and it is
+  better: a number that someone forgets to bump leaves records standing
+  that an older, weaker checker wrote, and a hash cannot be forgotten. Any
+  change to the checker makes every record stale, and the apply that
+  deploys it runs it. The launcher reads one more small file at each start
+  to compute it; a checker that is missing or unreadable is a refusal. The
+  launcher computes the digest at start and refuses a record that carries
+  another. The file name stays `<binary>-<config>.json`.
+- **So a ruling makes every record stale**, and the same apply that deploys
+  the changed launcher runs the checker again on `current`, which takes
+  seconds. Between a ruling and that check Codex does not start; that is one
+  apply.
+- **`codex --launcher-probe-key [<binary>]`** prints `surface_sha256` too,
+  and takes an optional path: the binary to answer for instead of the one
+  the launcher would run. It must resolve to `bin/codex` in a directory
+  under `~/.local/share/codex/`; anything else exits 126. This is how the
+  checker gets the key for a release that is not `current` yet (6.2).
+- **`codex --launcher-status`**, alone on the command line, starts nothing
+  and prints: the version and hash `current` runs, whether its record is
+  good, any newer version that is held or failed and each finding against
+  it, and the version the hidden items were last read at (7.4). It reads
+  `~/.local/state/codex-launch/held/`.
+- **Two constants are information, not checks:** `JUDGED_THROUGH`, the
+  newest version a ruling has covered, and `SOURCE_READ`, the tag and files
+  the hidden items were last read from. The record copies both. Neither
+  stops a start: what stops a start is a missing record.
+- **A held upgrade is not announced at every start on Linux.** The launcher
+  still passes the arguments on untouched and prints nothing when it starts
+  Codex. The one line comes from the installer at each apply, and
+  `--launcher-status` has the detail. On macOS under the cask there is no
+  older version to start, so there the launcher's refusal is the one line.
+
+**What the review of step 1.4 adds to the launcher, at step 1.5.** The
+findings are in 7.2, item 3a, with their evidence (the review's reading of
+the source at `rust-v0.172.0`; nothing run). Four changes are the review's
+requirements; the fifth is my proposal and is marked.
+
+1. **Every start gets `--no-daemon`.** A plain start otherwise attaches to
+   any daemon answering on the default socket, and that daemon runs with the
+   configuration it was started with, not the one the launcher just
+   digested. This ends "passes the arguments on untouched": the launcher
+   now adds one fixed flag of its own and nothing else. **It is a root
+   flag, and it goes in root position**: directly after the program name,
+   before the first of the user's arguments, whatever they are
+   (`codex --no-daemon resume --last`). It is defined on the interactive
+   command's arguments (`tui/src/cli.rs`; source, verbatim), which are the
+   root command's, and `resume` and `fork` inherit it (the reviewer of
+   revision 5, source). Placed there the launcher does not need to know
+   which subcommand follows. What nobody has established is whether every
+   form accepts a root `--no-daemon` it has no use for (`exec`, `review`,
+   `features list`, `login`), and whether `exec` and `review` can attach to
+   a daemon at all. So **the checker runs each form the launcher lets
+   through with the flag in root position and requires that it is
+   accepted**; a form that rejects it is a `FAIL`, and the answer then is
+   a short list in the launcher of the first words after which the flag
+   is left out, each one read in the source for whether it can attach.
+   The launcher does not lean on the other forms the review lists as not
+   attaching (`--profile`, `--oss`, `--strict-config`).
+2. **`agents` stays refused**, now with its reason: it starts the daemon
+   whatever `features.daemon_auto_start` says. N15 had it refused "until the
+   daemon question is answered"; this is the answer.
+3. **A `HOME` that is not the account's home is refused.** The launcher
+   checks its files under a home directory rendered at apply time, but Codex
+   expands the `~/` keys of the deny tables, and finds `~/.codex` itself,
+   from `HOME` in its environment. Started with another `HOME`, the denies
+   would point at an empty directory and the real `~/.ssh` would be
+   readable. So `HOME` must be set, and must resolve to the rendered home
+   and to the home the password database gives for the user. The same goes
+   into the environment the checker builds for its probes.
+4. **`~/.codex/app-server-daemon/settings.json` is in the digest**, byte for
+   byte. If a server has run and rewritten it (7.2), the digest no longer
+   matches and the launcher refuses, which is the right answer to "a daemon
+   ran": the next apply puts the file back and the checker looks for the
+   daemon (7.3, check 21).
+5. **Proposed by me and not adopted: `--strict-config` on every start.**
+   The first draft of this revision proposed it, to turn an ignored key
+   into a refusal at each start. The reviewer of revision 5 said no, for
+   three reasons, and I agree with each:
+   - **It adds nothing the record does not already give.** The probe
+     record is keyed to the binary and to the configuration, so check 19
+     runs again whenever either changes, and between two checks neither
+     has changed.
+   - **The launcher would have to know the subcommand.** The flag is
+     rejected as a root flag for `features`, `sandbox`, `mcp`, `plugin`,
+     `login` and others (7.3, check 19), so adding it blindly breaks those
+     and adding it selectively means parsing Codex's grammar in the
+     launcher.
+   - **It collides with A7.** One managed file serves machines on
+     different versions, and a key the older one is expected not to know
+     would stop every start there. The checker can take such a key out of
+     a temporary copy before it asks; the launcher starts the real thing.
+
+#### 6.3.1 The allowlist launcher (N19): designed, pending Cramer's answer
+
+**Status: pending. N19 is open and Cramer is being asked.** The reviewer of
+revision 5 recommends yes, decided before step 1.5 is built, and so do I.
+If he says yes, step 1.5 builds this section. If he says no, step 1.5
+builds the denylist as described everywhere else in 6.3 and 7.3, and
+`latest` then needs the distance limit of N20 (B7). Nothing in this
+subsection is in force until he answers.
+
+**Why.** The launcher as built is a denylist: a word in no set passes.
+Following versions makes that weaker, because the lists were judged for an
+older binary than the one running, and the only thing between a new flag
+and Codex is the checker noticing it in help and holding the upgrade.
+`--cloud` is the example: it passes the launcher as built, on the version
+the Mac has today. A hidden flag is worse: help never shows it, so nothing
+holds, and it passes until a ruling reads the source. An allowlist refuses
+both when they are typed.
+
+**What is allowed: one table, `ALLOWED`, by command path.** A path is the
+words that select a command: empty for a bare `codex`, `exec`,
+`mcp list`, `plugin marketplace list`. For each path the table holds:
+
+| Field | Holds | Example |
+|---|---|---|
+| `flags` | Each long flag help shows for that path that a ruling has judged, with its **arity**: `0` (takes no value) or `1` (takes exactly one) | `""`: `--model` 1, `--no-alt-screen` 0. `exec`: `--json` 0, `--output-last-message` 1 |
+| `shorts` | Each judged short flag and the long flag it stands for | `-m` for `--model`, `-c` for `--config`, `-C` for `--cd` |
+| `subcommands` | The judged words that lead to a deeper path, the verbs included | `""`: `exec`, `e`, `resume`, `mcp`. `mcp`: `list`, `get` |
+| `words` | Judged literal arguments, where a command takes one of a fixed set | `completion`: `bash`, `zsh`, `fish` |
+
+Three more lists are allowlists already and stay as they are: the `-c`
+keys, the judged values of `--ask-for-approval`, and the environment
+exceptions. The paths at step 1.5 are the commands 6.3 lets through today
+(a bare start, `exec`/`e`, `review`, `resume`, `fork`, `login` and
+`login status`, `logout`, `sandbox`, `doctor`, `completion`, `queue`,
+`archive`, `unarchive`, `delete`, `features list`, `mcp list`, `mcp get`,
+`plugin list`, `plugin marketplace list`), each with the flags its own
+`--help` shows. A flag is judged per path: `--profile` under `exec` and
+under `sandbox` are two entries with two reasons.
+
+**A flag is on the table only if its extent on the command line is
+certain.** That is what arity is for, and it excludes two kinds:
+
+- **A flag that takes a varying number of values.** `--image` on the
+  interactive command is `num_args = 1..` (source, verbatim:
+  `utils/cli/src/shared_options.rs`): `codex --image a.png resume` hands
+  `resume` to `--image`. The launcher cannot know where its values end, so
+  it is **not on the table at step 1.5**. It can be added in the attached
+  form only (`--image=a.png`) once a probe shows that the attached form
+  takes that one value and nothing after it (V39).
+- **A flag whose value is optional.** The same rule.
+
+**How the launcher reads a command line, knowing only the table.** It
+walks the tokens left to right with a current path, starting at the empty
+one, and stops at the first bare `--`:
+
+1. **`--`**: stop. Nothing after it is read, as today.
+2. **A token beginning `--`**: split at the first `=`. The name must be in
+   `flags` for the current path. Arity 0: an `=` part refuses. Arity 1:
+   the value is the `=` part, or else the next token, which must exist and
+   must not begin with `-` (so `--model --` and `--model --sandbox` refuse
+   here, and V28's question does not arise). **A detached value that
+   equals a command word refuses** (re-review of revision 5, R1): when the
+   value is the next token and that token is a subcommand, an alias or a
+   verb anywhere in `ALLOWED`, or any word in `REFUSED_REASONS`, the
+   launcher refuses with
+   `codex: refused: --profile cloud. "cloud" is a command word; write --profile=cloud.`
+   The first draft of this walk said a value is not read as a word, so
+   `--profile cloud` passed, and it was safe only for as long as the
+   launcher's arity for `--profile` matched the binary's: with the two out
+   of step, Codex would have run `cloud`. The denylist refuses a refused
+   word in any position, a flag's value included, and this keeps that
+   cushion. The attached form cannot be misread by either side, so it is
+   the way to pass such a value. Beyond that, a value is not read, except
+   where the launcher already checks values: the `-c` key, the approval
+   value, and `--cd`, which the project check uses.
+3. **A token beginning `-`, other than `-` alone**: its second character
+   must be in `shorts`; then as the long flag, with the value attached
+   (`-mVALUE`, `-m=VALUE`) or next, and a detached value that equals a
+   command word refuses as in rule 2 (`-p cloud`; write `-p=cloud`).
+   Anything else refuses, bundles included. Check 4 of 7.3 already holds that no short flag but `-h` and
+   `-V` takes no value.
+4. **A bare token that is in `subcommands` for the current path**, when no
+   argument has been seen at this path yet: the path becomes one word
+   longer.
+5. **A bare token that is in `words`**: passes.
+6. **Any other bare token that is word-like**, meaning it is made only of
+   letters, digits, `-` and `_`: refuses. It could be a subcommand, an
+   alias or a verb this version has and nobody has judged, and the
+   launcher cannot tell a one-word prompt from one. The exception is a
+   token shaped like a session id (8-4-4-4-12 hexadecimal), which passes.
+7. **Any other bare token**, one with a space, a `/`, a `.` or any other
+   character a command name does not have, and `-` alone: an argument. It
+   passes, and from here on at this path rule 4 no longer applies and a
+   word-like token refuses, known or not, so that the launcher and Codex
+   cannot disagree about where the command words ended.
+
+**Build notes for the walk** (re-review of revision 5; notes for the
+engineer, not conditions of the review):
+
+- **"Word-like" means ASCII**: the letters `A` to `Z` and `a` to `z`, the
+  digits, `-` and `_`. A token with any other character, a non-ASCII
+  letter included, is an argument under rule 7.
+- **An empty token** (`codex ""`) is an argument under rule 7: it cannot
+  be a command word. As the detached value of a flag it is a value like
+  any other. As the name of a flag (`--=x`) it refuses, since no flag has
+  an empty name.
+- **The launcher does not add `--no-daemon` when the user typed it.** If
+  the walk read `--no-daemon` in root position, the line is passed on as
+  typed and the flag is not inserted a second time: clap may reject a
+  flag given twice (inferred, not run).
+
+What that means in use: `codex "fix the login test"`, `codex exec -C src
+"run the tests"`, `codex resume --last` and
+`codex resume 0199f2aa-...` work as today. A one-word prompt or a name goes
+after `--`: `codex -- refactor`, `codex mcp get -- github`,
+`codex sandbox --permission-profile envious-read -- ls -la`. The launcher
+never reorders or rewrites what it passes on, apart from its own
+`--no-daemon` in root position.
+
+**What happens to a word it does not know: refused, exit 126, one line.**
+The line says which of three cases it is, because they need different
+things from him:
+
+- `codex: refused: --cloud. Not allowed: it opens the session on Codex Cloud.`
+  A word a ruling has refused. The launcher keeps `REFUSED_REASONS`, the
+  refused sets of today with a reason each, only to say this; nothing is
+  let through or stopped by it.
+- `codex: refused: --title. This Codex version has it and nobody has judged it yet (codex --launcher-status).`
+  A word the checker saw in this binary's help that is on neither list.
+- `codex: refused: refactor. Not a command the launcher knows. If it is a prompt or a name, put it after --.`
+  Everything else, hidden words included.
+
+**The table is cumulative, the binary is not, so the launcher allows
+"judged and present".** One table serves a Mac on one version and Linux on
+another. A word judged for 0.174 that 0.172 does not have must not be
+allowed on 0.172: there the same token would be read by Codex as something
+else, a prompt where the launcher saw a subcommand, and the flags after it
+would be judged under the wrong path. So the checker writes into the probe
+record what it found: `present`, the list of (path, word, arity) entries
+of the table that this binary's help shows, with that arity. The launcher
+allows an entry only when it is in its own table **and** in the record's
+`present`. The record is already what the launcher trusts for this binary,
+keyed to its hash, so no version number is asked of anyone and none is
+compared. A flag whose arity differs between two versions is two entries,
+judged separately, and each binary's record names its own.
+
+**`surface_sha256`** covers `ALLOWED`, the three value lists,
+`REFUSED_REASONS`, the environment sets, `JUDGED_HELP`,
+`MANAGED_KEY_VERSIONS`, `JUDGED_FEATURES_ON`, the launcher's own added
+flags and the checker's hash, as before. The record's required keys become
+six: the five of the denylist design and `present`.
+
+**What the checker does differently, and what stops holding upgrades.**
+With the denylist, a new flag has to hold the upgrade, because otherwise
+it passes. With the allowlist it is refused when typed, so it does not
+have to:
+
+| Finding on a new binary | Denylist (7.3 as written) | Allowlist |
+|---|---|---|
+| A new flag, subcommand, verb or alias in help | `HELD` | A notice. Refused when typed, until judged |
+| A new approval value | `HELD` | A notice; the value list was always an allowlist |
+| A judged flag whose arity changed | `HELD` | A notice. The entry with the new arity is not judged, so the flag drops out of `present` and is refused |
+| A judged word help no longer shows | A notice | A notice; it drops out of `present` |
+| A judged word whose help text changed (A4) | `HELD` | `HELD`, the same |
+| A feature that is on and not judged; a managed feature not reported; the managed configuration rejected (checks 18, 19) | `HELD` | `HELD`, the same |
+| A hidden flag, subcommand or alias | Not seen; passes until a ruling reads the source | Refused when typed. Still read at each ruling, for what it shows about the release, not because it passes |
+| Sandbox probes, rule table, daemon traces | `FAIL` | `FAIL`, the same |
+
+So flags stop holding releases and features still do; by the two releases
+looked at (7.4) that is fewer holds, not none. Two assumptions carry more
+weight than before and stay as probes: that after a bare `--` a command
+name or a flag is taken as an argument (V32), which both variants rest on;
+and that the checker reads arity from help correctly, where a line it
+cannot parse is a `FAIL`.
+
+**The floor file of 6.2, rule 6, in each variant.** The same file,
+`tests/golden/codex/launcher-floor.json`, the same test for equality, two
+halves:
+
+| Half | Denylist | Allowlist |
+|---|---|---|
+| **Refuses**: a line removed lets something pass | Every refused and unjudged flag, subcommand and verb; the refused environment names and prefix | The refused environment names and prefix, and the words of `REFUSED_REASONS`. That list no longer decides whether a command word passes, but since R1 it decides, with `ALLOWED`, which detached flag values refuse, so a word removed from it lets one through |
+| **Passes**: a line added lets something pass | The `-c` keys, the environment exceptions, `JUDGED_FEATURES_ON`, `MANAGED_KEY_VERSIONS`, the judged approval values and `JUDGED_HELP` (R2) | The same, **plus the whole of `ALLOWED`**: this half is now a ceiling on everything the launcher will pass |
+
+In the denylist variant the dangerous change is a deletion, which is easy
+to miss in a long diff. In the allowlist variant every change that lets
+something pass is an added line in one file, and the first line of the
+ruling has to name it (rule 4).
+
+**What step 1.5 builds differently if the answer is yes.**
+
+- `refused_argument()` is replaced by the walk above. It is the core of a
+  launcher that has been reviewed twice, so this is a rewrite of reviewed
+  code and the 1.5 gate reads it as new.
+- `ALLOWED` and `REFUSED_REASONS` replace `KNOWN_FLAGS`, `UNJUDGED_FLAGS`,
+  `KNOWN_SUBCOMMANDS`, `UNJUDGED_SUBCOMMANDS`, `REFUSED_FLAGS`,
+  `REFUSED_SUBCOMMANDS`, `REFUSED_VERBS` and the `-s` rule. Judging each
+  member of `KNOWN_FLAGS`, which 1.5 owes anyway (C2), is done per path,
+  and reaches the flags no set has today: `review`'s `--uncommitted`,
+  `--base`, `--commit`, `--title`; `login`'s `--with-api-key`,
+  `--with-access-token`, `--device-auth`.
+- The decisions of 2026-12-06 read the same: what N9, N13 and N15 refuse
+  is left off the table and given a reason; `archive`, `unarchive` and
+  `delete` are paths on it. `help` and `execpolicy` are not on it: `--help`
+  is a flag on every path, and the checker runs `execpolicy` on the binary
+  directly.
+- The checker builds `present` from each path's help and writes it into
+  the record; checks 1, 2, 3 and 6 report notices where the table above
+  says so.
+- The floor file has the allowlist's two halves.
+- 1.2's tests that launch with a bare one-word argument change to the
+  `--` form, and new ones cover each rule of the walk, each of the three
+  messages, an entry that is judged and not present, and an entry present
+  and not judged.
+- Probe V39 for the attached form of a varying-arity flag; until it is
+  answered `--image` is refused, which is a loss of function to say in the
+  PR.
+
+**What it does not do.** It does not judge a word's argument, beyond the
+three value lists. It does not see a judged word that changes meaning with
+the same help text. It does not cover the environment, which stays a
+refusal list, or anything started without the launcher ("It is not a
+boundary", above). And it costs him the habit of a bare one-word prompt.
+
+**If he says no**, the denylist stands as described in the rest of 6.3 and
+in 7.3, with A3's floor and A4's hold, and step 1.7 additionally needs the
+checker to hold any version more than two minor versions past
+`SOURCE_READ` (N20, B7).
+
 ### 6.4 What is cheap to change later, and what is not
 
 - **Cheap:** any rule, the secret list, the environment allowlist, effort
@@ -1263,25 +2370,44 @@ an IDE's.
   the push-owner list, adding a role. A word in one of the launcher's refusal
   sets is a small edit that goes through the gate. What the digest covers is
   cheap too: a change only means every machine runs the self-test again.
-- **No longer one line:** `hold` to `latest`. It needs the mode built, the
-  signature check in the installer and probe-before-switch (6.2).
+- **Cheap once step 1.7 is built:** `latest` to `hold` and back, `version`,
+  `skip`, `check_interval_hours`. Each is one value in `packages.yaml`,
+  through the gate. Where the launcher's lists live is cheap too: they are
+  constants in the launcher today, and moving them to a data file changes
+  nothing a record depends on, since the record names their digest and not
+  their location.
+- **Not one line:** building `latest` (step 1.7), and a new `cosign` pin,
+  which needs Cramer's own check.
 - **Expensive:** the partial layout once the Claude files render from it; the
   role ids (they are in branch names and profile file names); the `crew` verb
   names and the layout under `.git/crew/`; `priv_git()`'s contract, once verbs
-  depend on it; the probe record's file name and its four required keys, which
-  the launcher and the self-test both depend on.
+  depend on it; the probe record's file name and its required keys (four as
+  built, five from step 1.5, six if the launcher becomes an allowlist),
+  which the launcher and the checker both depend on; the layout of the
+  floor file, once rulings are reviewed by its diff; and the checker's contract with the installer, `--binary <path>` and
+  the three exit statuses (7.3), once step 1.7 is built on it.
 - **A template error fails closed:** `chezmoi apply` stops at that file and the
   previous `~/.codex/config.toml` stays.
 
 ## 7. Build plan for craft-engineer
 
 **Gates.** Steps 1.3 (Claude permissions), 1.4 (config, profiles, rules), 1.5
-(the self-test and the launcher changes it brings), 2.1 (`crew` privileged
-core) and 3.5 (the push path) each go through the gate as code. So does **any
-change to `packages.codex`, `packages.cosign` or
-`.chezmoidata/agent-secrets.yaml`**, and `verified_sha256`, `macos_team_id`
-and `signing.*` are filled only by a commit of Cramer's own (6.2). Step 1.2 is built and tested
-against synthetic releases only; nothing real installs until V16. The probe
+(the checker and the launcher changes it brings), 1.7 (`latest` mode), 1.8 if
+it is built, 2.1 (`crew` privileged core) and 3.5 (the push path) each go
+through the gate as code. So does **any change to `packages.codex`,
+`packages.cosign`, `.chezmoidata/agent-secrets.yaml`, anything under
+`.chezmoitemplates/agent-secrets/`, `.chezmoitemplates/codex/` or
+`private_dot_codex/`, `tests/golden/claude/settings-deny-floor.json` or
+anything under `tests/golden/codex/`, which holds the launcher's floor
+file and the judged help texts (6.2, rule 6)**, every ruling (7.4), and any
+change to the launcher, the checker, the installer, or the file the
+launcher's lists live in if they move out of it (6.2, rules 3 and 5). The
+trust anchor
+(`packages.cosign.verified_sha256`, `packages.codex.signing.*`,
+`macos_team_id`, and `packages.codex.verified_sha256` while it exists) is
+filled only by a commit of Cramer's own (6.2). Step 1.2 is built and tested
+against synthetic releases only; nothing real installs until he has vouched
+for a version by hand (as built) or for the `cosign` pin (step 1.7). The probe
 lists in section 9 gate regulated use, phase 2 and phase 3, and **step 1.6's
 R-list results go back to `security-reviewer` before any use on a regulated
 repo**. Nothing here needs infrastructure resources.
@@ -1295,10 +2421,27 @@ and the 1.2 branch is integrated in the same PR as 1.5. Steps 1.3 and 1.4 can
 merge ahead of that pair or with it. The PR that carries 1.2 tells Cramer three
 things: the next apply on Linux runs `sudo apt install bubblewrap`; the
 installer prints one line on every apply while the pin is unverified; and on
-macOS `codex` will not start after the merge until the self-test has passed
-there, which needs `macos_team_id` pinned by him first (V24) and, under N11's
-assumed answer, a cask at the version the lists were read from (the way back
-is the rollback in 6.1).
+macOS `codex` will not start after the merge until the checker has passed
+there, which needs `macos_team_id` pinned by him first (V24) and, under N11
+as decided, a cask version with nothing unjudged in it (the way back is the
+rollback in 6.1). The cask is at 0.174.0 on 2026-12-06, which has such items
+(6.2), so either step 1.5's rulings cover the cask's version as it stands at
+the 1.5 gate, which is what I recommend, or the PR says the Mac is without
+Codex until a ruling does.
+
+**What revision 5 adds to the order.** Step 1.7 (`latest`) is built after 1.5
+and needs these first: the checker of 1.5 on `main`; the V30 probes
+answered; V31 answered so that a renamed managed key is caught, or the
+reviewed fallback for it (7.3, check 19), since the review of step 1.4
+found that Codex ignores keys it does not know; the group B changes of the
+review of revision 5, which are in 6.2 and 7.3 as text and have to be in
+the code (B1 to B6); either the allowlist launcher or the distance limit
+(B7; section 8); a primary source for `cosign`'s own release identity
+(B3); and Cramer's own commit with the `cosign` pin vouched and the
+signer's identity filled in. Its installer work can start in parallel with
+1.5, against the checker's contract (`--binary <path>`; exit 0, 3 or 1) and
+a stand-in checker. Step 1.8 (macOS) is optional and comes after 1.7, whose
+activation code it reuses.
 
 ### Phase 1: one safe agent, no `allow` rule at all
 
@@ -1310,10 +2453,12 @@ with the hooks he would get committing himself.
 |---|---|---|
 | 1.1 **on `main`** | Rule partials; `CLAUDE.md` to `CLAUDE.md.tmpl`; the Claude self-test's hash line follows | `tests/agent-rules-test.py`: rendered `CLAUDE.md` equals the golden file byte for byte |
 | 1.2 **built, not merged** (`agent/craft-engineer/codex-install-launcher`, 84e700b) | `bubblewrap`, the `cosign` pin, `packages.codex` in `hold` mode with `verified_sha256`, the install script, the launcher | `tests/codex-install-test.py`, synthetic releases on a local server, 369 checks passing at 84e700b. Installer: holds while unverified, installs, repeats, upgrades, refuses hostile archives, offline, the AppArmor advice (6.2). Launcher: probes, digest tracking, `bwrap`, flags, variables, project, rules (6.3). **Not built:** the `latest`-mode cases of revision 3 (bad signature, missing bundle, missing `cosign`, a release 3 days old, a prerelease, a replaced asset) wait for `latest`; the probe run and the record are step 1.5. Merges with 1.5 |
-| 1.3 **being built** (`agent/craft-engineer/agent-secrets-list`) | `agent-secrets.yaml`; `settings.json` as a template rendering the `Read(...)` denies from it; the two `.git/crew` `Edit` denies | 7.1. Gate |
-| 1.4 | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | 7.2. Gate |
-| 1.5 | Self-test script; the launcher changes it brings; the gate rules for the pins in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune` | 7.3 and 7.4. Gate, which is also the whole-branch code review of 1.2 that 84e700b has not had. Merges with 1.2 |
-| 1.6 | Probes on a logged-in machine, scratch repos, synthetic data: the regulated-use list and the phase-2 list (section 9); results appended here | Every probe answered. The R-list results go to `security-reviewer` before any regulated-repo use. A failure returns to design; V13's fallback returns to review. V16 passing fills `packages.codex.signing`; `latest` mode still has to be built before it can be switched on (6.2) |
+| 1.3 **on `main`** (08b33e7) | `agent-secrets.yaml`; `settings.json` as a template rendering the `Read(...)` denies from it; the two `.git/crew` `Edit` denies | 7.1. The `//**/` follow-up is being built separately |
+| 1.4 **built, reviewed, being amended** (`agent/craft-engineer/codex-managed-config`, 29e5d15 when read) | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; the daemon's settings file; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | 7.2. Gate. The `latest` change asks nothing new of it; its review's findings are in 7.2 and its open item is N21. The two lines owed to its files (A5's `read` extra; N21's line) are a follow-up branch through the gate, not a condition on applying it ("Next task", below) |
+| 1.5 | The checker (`codex-selftest`) and the after-script that runs it; the launcher changes it brings, including the record's fifth key, `--launcher-probe-key <binary>` and `--launcher-status`; the decisions of 2026-12-06 (N9, N12 to N15); what the review of step 1.4 requires (`--no-daemon`, `agents` and another `HOME` refused, the daemon's settings file in the digest, checks 21 to 23, probes V35 to V38); the gate rules in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune`; the launcher's floor file and its test (6.2, rule 6). **Whether the launcher's argument check is the denylist or the allowlist of 6.3.1 waits on N19, which is answered before this step starts.** The installer stays `hold`, as built, with one change: a refusal is recorded and reported by `selftest-codex` after `current` has been checked, and no longer stops the apply before it (A6) | 7.3 and 7.4. Gate, which is also the whole-branch code review of 1.2 that 84e700b has not had. Merges with 1.2 |
+| 1.6 | Probes on a logged-in machine, scratch repos, synthetic data: the regulated-use list and the phase-2 list (section 9); results appended here | Every probe answered. The R-list results go to `security-reviewer` before any regulated-repo use. A failure returns to design; V13's fallback returns to review. V30 is what step 1.7 waits for |
+| 1.7 (revision 5) | `latest` mode in the installer, Linux: discovery from the tag list, the installer's own `cosign` held to its pin, verification, the age from the bundle, the pre-switch check, `current` moved only on a pass, held and failed results remembered, the one-line messages; `hold` on the same path; `packages.codex` gains `min_age_days`, `check_interval_hours`, `skip` and `signing.repository`, loses `sha256` and `verified_sha256`, and its default mode becomes `latest`; the `packages.yaml` comments corrected; `make codex-update` | 6.2. `tests/codex-install-test.py`, synthetic releases, a stand-in `cosign` and a stand-in checker, all offline: the cases revision 3 listed (bad signature, missing bundle, missing or unvouched `cosign`, a release 3 days old, a prerelease, a replaced asset) and the new ones (a `cosign` whose hash is not the pin; a tag list naming an older version; a release withdrawn after the tag list was read; a patch release that replaces the candidate; a bundle whose time differs before and after verification; a version in `skip`; a held version passed over and the next older one taken; a held version checked again without a download once the lists change; a pass that the launcher does not confirm, with `current` put back; nothing installed and the baseline taken first; an inherited `SIGSTORE_ROOT_FILE` or `TUF_ROOT` that does not reach `cosign`; API answers 403 and 429), and those the review of revision 5 adds (a certificate with another trigger; the tag lookup started inside a repository whose configuration rewrites the URL; every candidate-side failure leaving the installer at exit 0 with `last_attempt` written, and `selftest-codex` checking `current` before it reports; a failed candidate checked again from disk without a download; `skip` naming the installed version, with and without a kept install to go back to; the installed release withdrawn; one line in `installs.jsonl` per verification and per switch, and `make codex-prune` leaving the file alone). Then one real install on a machine of Cramer's, his to run. Gate |
+| 1.8 (revision 5; optional, N18) | macOS: the installer adopts the cask's package into `~/.local/share/codex/` after the Team ID check and the delay, and the launcher runs `current` there as on Linux | 6.2. Tests with a stand-in Caskroom; V33 and a real run on his Mac. Gate |
 
 Sections 7.1 to 7.4 are the specification for steps 1.3 to 1.5. Items marked
 **(review)** are requirements from the security reviews of step 1.2; items
@@ -1332,15 +2477,27 @@ known:
   confirmed in the source itself before it goes into the launcher.
 - **inferred**: reasoning, not checked.
 
-Nobody has run a Codex binary for this design. Everything it says about
-Codex's behaviour is from documentation, source summaries or inference.
+Two more, added in revision 5 for what I fetched myself on 2026-12-06:
+
+- **source, verbatim**: a file at the named tag of `openai/codex` or
+  `sigstore/cosign`, fetched whole from `raw.githubusercontent.com` and
+  searched for the lines cited. Not summarised, and not read end to end. The
+  counts taken from `features/src/lib.rs` come from a pattern match over its
+  `FeatureSpec` entries, not from compiling it.
+- **observed**: a response or a file as GitHub, Homebrew's API or a release
+  served it on that day, read as returned. Nothing so labelled was verified
+  cryptographically.
+
+Nobody has run a Codex binary for this design, and nobody has run `cosign`
+on a Codex release. Everything it says about Codex's behaviour is from
+documentation, source or inference.
 
 #### 7.1 Step 1.3: the shared secrets list
 
 Built from 3.5 (the paths, the `tools:` tag, the derivation table) and the
-shape in appendix A. It is being built on
-`agent/craft-engineer/agent-secrets-list`, not merged, and what building and
-reviewing it found is recorded here and in 3.5.
+shape in appendix A. It was built on
+`agent/craft-engineer/agent-secrets-list` and is on `main` (08b33e7). What
+building and reviewing it found is recorded here and in 3.5.
 
 - `.chezmoidata/agent-secrets.yaml` holds every entry of 3.5.
 - `dot_claude/settings.json` becomes `dot_claude/settings.json.tmpl`. Its
@@ -1355,10 +2512,14 @@ reviewing it found is recorded here and in 3.5.
   list, and the test requires equality (3.5).
 - **Follow-up before step 1.5, through the gate:** `//**/` spellings for the
   workspace globs on the Claude side, which are scoped to the session's tree
-  today (3.5; N16 for `*.pem` and `*.key`).
+  today (3.5). `*.pem` and `*.key` are included: N16, decided 2026-12-06,
+  with `*.pem` to be backed off if it proves noisy.
 - It changes Claude's permissions: gate. From then on any change to
-  `.chezmoidata/agent-secrets.yaml` is a gate trigger (6.2, rule 3; C9),
-  applied by hand by the orchestrator until step 1.5 writes it down.
+  `.chezmoidata/agent-secrets.yaml`, to the partial
+  `.chezmoitemplates/agent-secrets/claude-read-denies` or to
+  `tests/golden/claude/settings-deny-floor.json` is a gate trigger (6.2,
+  rule 3; C9), applied by hand by the orchestrator until step 1.5 writes it
+  down.
 
 #### 7.2 Step 1.4: managed config and rules
 
@@ -1378,20 +2539,39 @@ wrote:
   are what cover that gap.
 - `~/.codex/solo.config.toml`, `~/.codex/rules/envious.rules`,
   `~/.codex/AGENTS.md`.
+- **`~/.codex/app-server-daemon/settings.json`** (added by the engineer on
+  step 1.4; its review required keeping it): the background server's own
+  settings, with
+  `updater.autoUpdateEnabled` and `remoteControlEnabled` both false. It is
+  JSON, not part of `config.toml`, and a missing file means the updater is
+  enabled (review of 1.4; source). It enters the launcher's digest, and the
+  checker fails when it is missing or differs from the managed one (6.3;
+  7.3, check 21). **The server rewrites this file when it runs**: it sets
+  `remoteControlEnabled` and `featureOverrides` and keeps `updater` (review
+  of 1.4; source). So a file that differs is also the sign that a server has
+  run.
 - No other top-level `*.toml`, no `hooks.*` file, no other rules file. The
   `engineer` and `reviewer` profiles and `reference/` are step 2.3.
+- **What is already in `~/.codex` is refused, not removed** (review of 1.4).
+  A `rules/default.rules`, an extra `*.toml` or a `hooks.*` file that was
+  there before the first apply stays where it is: chezmoi does not delete
+  it, and nothing here does. The checker fails on it (7.3, checks 7 and 16)
+  and the launcher refuses on an unlisted `allow` (6.3), each naming the file,
+  and Cramer removes it. Deleting files from his `~/.codex` unasked is not
+  something an apply should do.
 
 **The posture is set explicitly, not left to defaults (review):**
 
 1. **No `sandbox_mode` in any layer**, and no `[sandbox_workspace_write]`.
 2. **The update path is off:** `check_for_update_on_startup = false`. [S1]
-   lists that key as of 2026-12-06; its name in 0.172.0 is unconfirmed, and
-   `codex_tui`, which would read it, is unread. 1.4 **confirms that no update
-   can run unattended** (C3). An update path that can is not a note in the
-   hand-off: it returns to design, and 1.4 does not pass its gate with the
-   question open.
-3. **The daemon (C3).** The question is wider than remote control. What is
-   known, all of it **source**:
+   lists that key as of 2026-12-06, and it is in the schema released with
+   0.172.0: "checks for Codex updates on startup and surfaces update
+   prompts" (observed: `config-schema.json`). 1.4 was to **confirm that no
+   update can run unattended** (C3), and an update path that can was to
+   return to design. **It found one, and here it is** (item 3a). That key
+   only switches off the prompt.
+3. **The daemon (C3).** The question is wider than remote control. What was
+   known when 1.4 started, all of it **source**:
    - `--no-daemon` is "Run without the shared background server, even if it
      is already running". So a plain start may attach to a server the
      launcher never checked.
@@ -1413,6 +2593,57 @@ wrote:
    until then: a config key, if 0.172.0 has one that keeps the daemon off;
    failing that the launcher adds `--no-daemon`, which changes its "arguments
    untouched" contract and so arrives as a launcher change in the 1.5 PR.
+
+   **3a. What step 1.4 and its review found (added in revision 5).** These
+   were passed to me as the review's findings and I have not seen its text.
+   The label on each is the review's: **source** at `rust-v0.172.0`, with
+   **nothing run on a binary**. Where I checked a point myself it says so.
+
+   - **Codex can update itself with nobody asked, outside
+     `check_for_update_on_startup`.** `features.daemon_auto_start` is on by
+     default (review; and source, verbatim: `Stage::Stable`,
+     `default_enabled: true` in `features/src/lib.rs`, at `rust-v0.172.0`
+     and `rust-v0.174.0`). With it on, a plain interactive `codex` starts a
+     detached app-server daemon and an updater, and the updater runs
+     `https://chatgpt.com/codex/install.sh` five minutes after it starts and
+     then every hour. The updater is gated on `updater.autoUpdateEnabled` in
+     `$CODEX_HOME/app-server-daemon/settings.json`, and a missing file means
+     enabled.
+   - **`codex agents` starts the daemon whatever the feature says.**
+   - **A plain start attaches to any daemon already answering on the default
+     socket**, unless the start is one of the excluded forms: `--no-daemon`,
+     `--profile`, `--oss`, `--strict-config`. **That daemon keeps the
+     configuration it was started with: this is the engineer's claim, and
+     the review lists it as not verified.** If it holds, the launcher can
+     check the files, find them as managed, and start a session that is
+     served by a process running an older or a different configuration, and
+     the digest is defeated. The design treats it as true, since
+     `--no-daemon` costs nothing if it is not.
+   - **What 1.4 ships against it:** `features.daemon_auto_start = false` in
+     the managed configuration, and the managed settings file above with
+     `updater.autoUpdateEnabled: false` and `remoteControlEnabled: false`.
+   - **What that leaves to step 1.5** (the review's requirements; 6.3 and
+     7.3 carry them): the launcher adds `--no-daemon` and refuses `agents`;
+     the settings file enters the digest; the checker fails when the file is
+     missing or differs, when a daemon answers on the default socket, and
+     when `~/.codex/packages/app-server-daemon` exists. By the comment in
+     the configuration 1.4 built, that directory is where a plain start
+     copies the binary to start the daemon from, so the daemon is not a
+     binary the launcher hashed either.
+   - **Not confirmed by the review, kept as unverified:** whether
+     remote-control state is also kept in Codex's SQLite database, in which
+     case the settings file is not the whole of it; and whether on Linux the
+     `**` deny entries are resolved once, by a scan when a command starts,
+     so that a file created or renamed after the scan is not covered (V36
+     tests the consequence).
+
+   **This is a second update channel, and it bears on 6.2 directly.** It
+   fetches and runs OpenAI's installer script on a timer, with no signature
+   check of ours, no delay and no pre-switch check; what that script would
+   install, and where, I have not read (it edits shell profiles and writes
+   an auto-update marker, by [S25]). It stays off under `hold` and under
+   `latest` alike, and the checker treats any sign of it as a failure, not
+   as something to rule on (7.3, check 21).
 4. **`[features]`:** hooks off (nothing uses them in phase 1), memories off.
 5. **`mcp_servers`:** only managed ones. Phase 1 manages none, so the table is
    absent.
@@ -1432,12 +2663,51 @@ the network table and both deny tables are written out in each of the three
 profiles and none is left to `extends`; and whether a filesystem key may be
 rooted at `~` is verified before the gate (V29), not assumed.
 
+**More that step 1.4 and its review established (added in revision 5).**
+The same caveat as item 3a: the review's findings as passed to me, **source**
+at `rust-v0.172.0`, nothing run on a binary.
+
+| Finding | What it changes here |
+|---|---|
+| **`~` in a filesystem key is accepted**: `~` and `~/...`, not `~user`. V29 is answered yes from the source | The deny tables keep their `~/` keys. It must still be run (V29, V35). **The keys follow `HOME`**, so a start with another `HOME` has its denies pointing at another directory: the launcher refuses a `HOME` that is not the account's home (6.3) |
+| **A profile can extend only `:read-only` and `:workspace`** | Appendix A already names only those two; the reason is now a fact about Codex and not only caution |
+| **`:workspace` also makes `TMPDIR` and `/tmp` writable** | `envious-write` and `solo` write there too. Nothing in 3.5 assumed otherwise, but "writes in its directory" (phase 1) is not the whole truth, and the write probe of 7.3 expects it |
+| **Pattern entries are deny-read only**, so renaming a denied file may make it readable under a profile that can write: `mv .env x && cat x` under `envious-write` (the review's inference, not run) | A run probe (V36). If it reads, the workspace globs protect a secret from an agent that only reads and not from one that can write in the same tree, and that returns to design |
+| **`shell_environment_policy`: `inherit = "all"` with `include_only`, and `ignore_default_excludes = false`.** The appendix A draft had `inherit = "core"`, which keeps eleven names before `include_only` is read, so the kept list could not have been delivered | Appendix A corrected. What a command really sees is a run probe, with a sentinel exported from the login profile (V37) |
+| **`allow_login_shell` defaults to true** (review; and observed: the 0.172.0 `config-schema.json`, "omitting `login` defaults to using a login shell"). A login shell runs his profile files again, inside the agent's command | An open decision with the conservative default, `false` (N21). The 1.4 files as I read them at 29e5d15 do not set it |
+| **`commit_attribution` is not a key at 0.172.0** (review; and observed: absent from the 0.172.0 `config-schema.json`) | Removed from appendix A. V11 is answered. "No AI attribution" on the Codex side rests on the written rule, and from phase 2 on `crew` writing the commits (section 2) |
+| **No configuration struct rejects unknown keys.** A key Codex does not know is ignored, **with a warning at start-up and nothing else**: "Codex is ignoring N unrecognized configuration settings" (`config/src/strict_config.rs`, `ignored_config_warning`; the reviewer's correction, in its review of this revision, to its own step 1.4 report, which said "silently") | A key renamed in a newer version **fails open**: the managed file still holds the old name, Codex runs with the default, and the only sign is that one line at start-up, which gives a count and no names. Under `latest` that is a setting switched off by an upgrade. 7.3, checks 18, 19 and 22 are the answer, and what they leave is in 7.4 |
+| **`includeTemplate`, not `template`, in a modify template**: chezmoi 2.74.1 runs a modify template without the named templates of `.chezmoitemplates/` | The managed config is placed that way. Repo `AGENTS.md` says so on the 1.4 branch |
+| **The `regulated: false` marker, in the Codex wording of the shared rules:** "You never decide this from the marker yourself: for you every repo is regulated unless I say otherwise in the session" (the 1.4 branch, `agent-rules/conventions.md`) | In phase 1 nothing on the Codex side runs the lookup the Claude orchestrator runs (`crew regulated` is step 3.3), and a session that read the marker itself could be told by a file in the repo that it is not regulated. Until 3.3, Cramer's word in the session is the only way a Codex session treats a repo as not regulated |
+
+**Three notes for the 1.4 gate, carried from the last review (added in
+revision 5).** They were passed to me as three phrases and I have not seen
+the review's own text, so the phrase is the reviewer's and the gloss after
+each is my reading. They are about how the paragraph above is held, not
+about what ships:
+
+1. **Each profile asserts its own network-off table.** The config test
+   checks `[permissions.<p>.network] enabled = false` in each of the three
+   profiles by name, not once and not through what a profile extends.
+2. **The denies are rendered from the resolved home directory.** Where the
+   template writes a home path out in full, which is every home entry if V29
+   finds `~` is not accepted, it takes the path from the resolved home
+   directory and not from a literal or an assumed prefix.
+3. **The expected strings are derived from the list plus the home
+   directory, not by stripping a prefix.** The test builds what it expects
+   from each list entry and the home directory, and compares that with what
+   was rendered. It does not take the rendered keys, cut a prefix off them
+   and compare the rest with the list: that would pass a key rendered under
+   the wrong directory.
+
 **Done when** `tests/codex-config-test.py` passes, on the source tree, no
 Codex needed: each profile's rendered deny tables equal the secrets list, and
 `extends` names only a built-in base; every file parses; `approval_policy`
 is `on-request` and the reviewer `user`; **no layer contains `sandbox_mode`**; no profile enables the
 network; history, memories, hooks, analytics, feedback, web search and the
-update check are off; the credential store is never `auto`; the environment
+update check are off; **`features.daemon_auto_start` is false, and the
+rendered `app-server-daemon/settings.json` has the updater and remote
+control off and no other key**; the credential store is never `auto`; the environment
 policy is an allowlist and names every always-dropped variable; none of the
 keys in the paragraph above appears; the rendered `~/.codex` holds exactly the
 files listed under "what ships"; the modify template keeps only the
@@ -1450,18 +2720,69 @@ phase 1 that list is empty**; the rendered `AGENTS.md` has the four shared
 sections, no Claude-only tool names, is under 16 KiB and holds nothing shaped
 like a key. Gate.
 
-#### 7.3 Step 1.5: the self-test
+#### 7.3 Step 1.5: the self-test, built as a checker
+
+**What revision 5 changes here, in one place.** The self-test of revision 4
+could only check `current`, and it lived in a chezmoi script, which is not a
+file on disk that anything else can run. To check a release before the
+switch (6.2), the same checks have to run on a binary that is not `current`
+yet, and the installer has to be able to start them. So:
+
+| | Revision 4 | Revision 5 |
+|---|---|---|
+| Where the checks live | In `.chezmoiscripts/run_after_selftest-codex.py.tmpl` | In a deployed, read-only file, `~/.local/bin/codex-selftest`. The after-script still exists, under the same name for the same ordering reason, and only runs it |
+| Which binary | `current` | `current`, or the one named with `--binary <path>` |
+| Results | Pass, or `FAIL` | **Pass** (exit 0, record written), **held** (exit 3: the only findings are items nobody has judged), **fail** (exit 1) |
+| The version | `FAIL` unless it is the one the lists were read from (old check 14) | Not compared. The binary's own surface is compared with the lists (checks 1 to 3, 6, 18, 19) |
+| When it runs | After the switch | After the switch for `current`; **before the switch** when the installer calls it with `--binary` (from step 1.7) |
+
+Step 1.5 builds the checker with `--binary` and the three results from the
+start, and nothing calls it with `--binary` until step 1.7. That is what
+keeps 1.7 from rebuilding 1.5.
+
+**What moves before the switch, and what cannot.** With `--binary`, every
+check below runs on the named binary: the comparisons with help, the parser
+probes, the feature and configuration checks, the sandbox probes under each
+profile, the rule table, and the checks of files and system state. One
+cannot: "`codex` on `PATH` is the launcher, and the binary is the one it
+resolves" is about `current`, so with `--binary` the checker skips that line
+and the installer makes the equivalent check itself straight after the
+switch (6.2, step 3).
 
 **Shape (design).**
 
-- **Name and order.** `.chezmoiscripts/run_after_selftest-codex.py.tmpl`, in
-  Python like the installer. chezmoi runs after-scripts in name order (checked
+- **Name and order.** The checker is
+  `dot_local/bin/readonly_executable_codex-selftest.tmpl`, in Python like the
+  installer and the launcher. `.chezmoiscripts/run_after_selftest-codex.py.tmpl`
+  runs it on every apply. chezmoi runs after-scripts in name order (checked
   on 2.74.1): `codex-selftest` and `install-codex-selftest` both run *before*
   `install-codex`, which would probe the old binary and leave the new one
-  without a record. `selftest-codex` runs after it.
-- **Key.** It asks the deployed launcher, `codex --launcher-probe-key`, for the
-  binary's path, the two hashes and the record's path, and never computes a
-  hash itself. **The key query and every probe run with `CODEX_HOME` unset**,
+  without a record. `selftest-codex` runs after it. `make codex-selftest`
+  runs the same file with `--full`. **The after-script does two things, in
+  this order** (review of revision 5, A6; 6.2): it runs the checker on
+  `current`; then it reads the installer's `last_attempt` and, if this
+  apply's install attempt ended in an integrity failure, prints that line
+  and exits 1. Integrity failures do; a release that is unreachable, too
+  young, withdrawn, held, or waiting on an unvouched `cosign` does not, or
+  every apply would end in an error (the table in 6.2; R3). Because chezmoi
+  stops at the first failing script (ran), the installer
+  never exits non-zero over a candidate, so this script always runs. Until
+  step 1.7 there is no `install.json`; step 1.5 has the as-built installer
+  write the one field.
+- **Held, and what is remembered.** A finding is either an item nobody has
+  judged (checks 1, 2, 3, 6, 18 and 19 say which) or a failure (everything
+  else). Only unjudged items: exit 3. Any failure: exit 1. On either, the
+  checker removes any record for the key and writes
+  `~/.local/state/codex-launch/held/<binary sha256>.json`: the version, the
+  three digests, `held` or `failed`, and each finding with its kind, its
+  name, where it was seen and the help text beside it. That file is what
+  `codex --launcher-status` prints, what the installer reads to avoid
+  fetching and checking the same release again, and what a ruling starts
+  from. It is removed on a pass.
+- **Key.** It asks the deployed launcher, `codex --launcher-probe-key`
+  (with the path, when it was given `--binary`), for the
+  binary's path, the three digests and the record's path, and never computes
+  a hash itself. **The key query and every probe run with `CODEX_HOME` unset**,
   so the record is for the home that was probed, `~/.codex` (C8). That does
   not keep another home out by itself: the digest and the record's path do
   not depend on which directory holds the files, so a second home that copies
@@ -1479,6 +2800,18 @@ like a key. Gate.
   (6.3).
 - **How it runs Codex.** The real binary, by the path the launcher reported,
   in an environment the script builds (no `CODEX_*`, no `OPENAI_BASE_URL`).
+  **Built from nothing, as `cosign`'s is** (review of revision 5, B6), not
+  the inherited one with names taken out: `HOME` set to the account's
+  home, a fixed `PATH`, `LANG`, `TERM=dumb`, a `TMPDIR` the checker made,
+  and nothing else; no `OPENAI_API_KEY`, no proxy or certificate variable,
+  no agent socket. The pre-switch run executes a binary nobody has run
+  before, unattended, inside an apply, and outside any sandbox; it is
+  given no credential and no standing connection to anything. The one
+  exception is V37's probe, which adds its sentinel on purpose.
+  **Check 21's trace checks run twice**: before the probes, and again
+  after the last of them, so that a probe which itself started a daemon or
+  left `~/.codex/packages/app-server-daemon` behind fails the run and
+  writes no record.
   Never through the launcher, which would refuse, except where the launcher
   itself is the thing under test. No check needs a login or the network.
 - **The launcher's sets** are read from the deployed launcher, loaded as a
@@ -1489,12 +2822,14 @@ like a key. Gate.
   the Codex binary and the configuration, not the sandbox underneath, so the
   record also carries the hash of `/usr/bin/bwrap` and the kernel release, and
   a change in either counts as no record (review, recommended).
-- **Result.** `OKAY`/`FAIL` lines. Any `FAIL`: remove the record for the
-  current key and exit non-zero. All pass: ask the launcher for the key again;
+- **Result.** `OKAY`/`HELD`/`FAIL` lines. Any `HELD` or `FAIL`: remove the
+  record for the current key and exit 3 or 1 as above. All pass: ask the
+  launcher for the key again;
   if it differs from the first answer, something wrote the configuration
   during the probes, which is a `FAIL`; otherwise write the record last, to a
-  temporary name and then renamed, with the four required keys plus the Codex
-  version, the time (PT), the probes run and the source files read (7.4).
+  temporary name and then renamed, with the five required keys (6.3) plus the
+  Codex version, the time (PT), the probes run, `JUDGED_THROUGH` and
+  `SOURCE_READ` from the launcher (7.4), and the notices of check 20.
 
 **Checks carried from revision 3.** `codex` on `PATH` is the launcher, and the
 binary is the one it resolves. Linux: `bwrap` is `/usr/bin/bwrap` and can
@@ -1516,15 +2851,52 @@ moves to `make codex-selftest`. It is never skipped (review). `~/.codex` is
 **Checks the reviews of 1.2 require (review, unless marked).**
 
 1. **Flags.** Collect the flags in `--help` of `codex`, `exec`, `review`,
-   `resume` and every subcommand the launcher lets through. `FAIL` on a long
-   flag that is in none of `KNOWN_FLAGS`, `REFUSED_FLAGS` and
-   `UNJUDGED_FLAGS`. A flag in `UNJUDGED_FLAGS` is refused by the launcher and
-   does not fail the self-test; each is printed, so it stays visible. 1.5
+   `resume` and every subcommand the launcher lets through. **`HELD`** (it
+   was `FAIL` in revision 4) on a long flag that is in none of `KNOWN_FLAGS`,
+   `REFUSED_FLAGS` and `UNJUDGED_FLAGS`, and on a flag in `KNOWN_FLAGS` that
+   help now shows taking a value when the launcher's record says it takes
+   none, or the reverse, since that changes how the rest of the line is
+   read. **Also `HELD`: a word that passes whose help text has changed**
+   (review of revision 5, A4; the first draft made this a notice). A
+   changed line of help on a word the launcher lets through is the only
+   signal the checker has that the word now means something else. It
+   applies to every flag in `KNOWN_FLAGS`, every subcommand in
+   `KNOWN_SUBCOMMANDS`, every allowed verb and every judged approval value,
+   in each place help shows it. How: the launcher holds `JUDGED_HELP`, for
+   each such word and place the SHA-256 of each help text a ruling has
+   read, with runs of white space folded to one space. Several texts per
+   word are normal, since the Mac and Linux can be on different versions.
+   A text that matches none is held, the `held/` file carries the old and
+   the new text side by side, and the ruling adds the new digest after
+   reading the change against the source. `JUDGED_HELP` is part of
+   `surface_sha256`. **The texts themselves are in the repo, beside the
+   digests** (re-review of revision 5, R2). With digests only, the texts
+   would stay in `held/` on his machine and the gate would approve a hash
+   of something it could not read. So `tests/golden/codex/judged-help.json`
+   holds, for each word and place, every help text a ruling has read, as
+   folded; a ruling adds the text there and the digest in the launcher in
+   the same commit; and a test in `make test` recomputes the digest of
+   every text in the file and requires the launcher's `JUDGED_HELP` to
+   equal the result, entry for entry. The reviewer of a ruling reads the
+   added text in the diff and compares it with the source at the tag.
+   The digests can only come from a real binary's help, so the first real
+   run of the checker reports every passing word as held. **The ruling
+   that records those first texts and digests is part of the 1.5 PR, not
+   a later one**: the PR is not merged with an empty `JUDGED_HELP`, and
+   its "done when" run on a real machine (below) is where the texts come
+   from. A line under "Options" that the checker cannot parse is a `FAIL`,
+   not a skip. A flag in `UNJUDGED_FLAGS` is refused by the launcher and
+   does not hold anything; each is printed, so it stays visible. 1.5
    judges every member of `KNOWN_FLAGS` against the source, since no review
-   has (C2), and records the reason beside each. It moves `--oss`,
-   `--local-provider` and `--worktree` to `UNJUDGED_FLAGS` (N13), and it
-   judges `--cyber-access-program`, which stays refused if its effect cannot
-   be established.
+   has (C2), and records the reason beside each and whether it takes a
+   value. It moves `--oss`, `--local-provider` and `--worktree` to
+   `UNJUDGED_FLAGS` (N13, decided), adds `--cloud` and `--env` to
+   `REFUSED_FLAGS` (6.3), and judges `--cyber-access-program`, which stays
+   refused if its effect cannot be established. It will meet at least seven
+   long flags of 0.172.0 that are in none of the three sets today: `review`'s
+   `--uncommitted`, `--base`, `--commit` and `--title`, and `login`'s
+   `--with-api-key`, `--with-access-token` and `--device-auth` (source,
+   verbatim: `exec/src/cli.rs` and `cli/src/main.rs`).
 2. **Subcommands (C5).** An unruled subcommand is refused until someone rules
    on it, as an unjudged flag is. 1.5 adds two sets to the launcher:
    `KNOWN_SUBCOMMANDS`, unread at run time like `KNOWN_FLAGS`, holding only
@@ -1533,23 +2905,32 @@ moves to `make codex-selftest`. It is never skipped (review). `~/.codex` is
    refused by word like `REFUSED_SUBCOMMANDS`. **`KNOWN_SUBCOMMANDS` is not
    seeded with the eight of 6.3.** Each of them goes to `REFUSED_SUBCOMMANDS`
    or `UNJUDGED_SUBCOMMANDS` and leaves only by a ruling at the 1.5 gate
-   (N15). The self-test `FAIL`s on a subcommand help shows that is in none of
+   (N15, decided 2026-12-06: `archive`, `unarchive` and `delete` to
+   `KNOWN_SUBCOMMANDS` once confirmed; `app`, `debug`, `migrate-nfs-db`,
+   `migrate-rollouts` and `agents` to `REFUSED_SUBCOMMANDS`). The checker
+   reports **`HELD`** on a subcommand help shows that is in none of
    the three sets. It compares one level down too: the verbs under each
    allowed subcommand (`login status`, `sandbox uninstall`,
-   `plugin marketplace`) against what was ruled, and an unruled verb fails
-   (review, recommended). `help` and `execpolicy` are provisional members of
+   `plugin marketplace`) against what was ruled, and an unruled verb is
+   `HELD` as well (review, recommended). The sets are the union over
+   platforms: `app` exists only in the macOS and Windows builds (6.3), so a
+   word help does not show on this machine is not a finding. `help` and
+   `execpolicy` are provisional members of
    `KNOWN_SUBCOMMANDS` until the 1.5 gate has read `execpolicy`'s arguments.
    Refusing more words by position costs the usual false positive: a
    one-word prompt such as `delete` has to go after `--`.
 3. **Abbreviations and aliases (C10).** Probe that the binary rejects an
    abbreviated long flag (`--dangerously-bypass`) and an abbreviated
    subcommand. Aliases come in two kinds. `e` and `a` are the only visible
-   ones (source), and the self-test checks that help shows exactly those.
+   ones (source, verbatim: `visible_alias` on `exec` and `apply`), and a
+   visible alias help shows that is not one of those is `HELD`.
    `yolo`, `not-so-yolo`, `experimental-json` and `cloud-tasks` are hidden
-   (source), so help cannot show that the list is complete: that is a
-   source-reading item at every bump (7.4). The same reading covers the
-   hidden `--permissions-profile` alias and `-P` on `codex sandbox` (source),
-   which are in none of the launcher's sets today.
+   (source, verbatim: each is a plain `alias`), so help cannot show that the
+   list is complete: that is a source-reading item at each ruling (7.4). The
+   same reading covers the hidden `--permissions-profile` alias and `-P` on
+   `codex sandbox` (source), which are in none of the launcher's sets today.
+   The launcher's comment calls `cloud-tasks` a visible alias; it is not,
+   and 1.5 corrects the comment.
 4. **Short flags (design, from a finding in the review).** The review found no
    short flag that takes no value, which is why a bundle cannot hide `-s` or
    `-c`. Keep it true: `FAIL` on a short flag that takes no value, other than
@@ -1562,13 +2943,19 @@ moves to `make codex-selftest`. It is never skipped (review). `~/.codex` is
    `--model -- --sandbox danger-full-access` (ran); no `allow_hyphen_values`
    was found in the files read (source); and clap is believed to end option
    parsing at `--` unless the waiting option sets that attribute (inferred,
-   not run). So the probe stays.
+   not run). So the probe stays. The same probe covers the other half of
+   the launcher's assumption, which nobody has checked either: that after a
+   bare `--` a subcommand's name and a flag are taken as the prompt and not
+   acted on (inferred from clap; V32). Run without a terminal,
+   `codex -- --version` must not print a version.
 6. **Approval values.** Enumerate the values of `--ask-for-approval`
    (`ApprovalModeCliArg`) and `FAIL` on any that approves on its own. 1.5
    reads the enum at the pinned tag, records the judged values in the
-   launcher, and the self-test fails on a value help shows that is not among
-   them. At the tag the enum has two values, `on-request` and `never`
-   (source; review, recommended): those are the ones to confirm and record.
+   launcher, and a value help shows that is not among them is **`HELD`**.
+   At the tag the enum has two values, `on-request` and `never`
+   (review, recommended; now source, verbatim: `OnRequest` and `Never` in
+   `utils/cli/src/approval_mode_cli_arg.rs`, the file identical at
+   `rust-v0.174.0`): those are the ones to record.
 7. **Configuration layers.** `FAIL` on any `*.config.toml`, any other
    top-level `*.toml` and any `hooks.*` under `$CODEX_HOME` that chezmoi does
    not manage, and on `sandbox_mode` in any layer: `config.toml`, a
@@ -1584,25 +2971,38 @@ moves to `make codex-selftest`. It is never skipped (review). `~/.codex` is
    a hook runs, and `FAIL` on one that cannot be resolved.
 10. **Remote control.** Find where `app-server daemon enable-remote-control`
     persists its setting, assert it is off, and add that file to the
-    launcher's digest.
+    launcher's digest. **Partly answered by the review of step 1.4:**
+    `remoteControlEnabled` in `~/.codex/app-server-daemon/settings.json`
+    (source), which 1.4 manages and check 21 holds to the managed text.
+    Not confirmed: whether the state is also kept in Codex's SQLite
+    database. 1.5 reads that, and if it is, this check reads the value from
+    there too or the question returns to design.
 11. **Environment.** Confirm `REFUSED_ENVIRONMENT_NAMES` and the prefix against
     the variables the pinned binary reads; nobody has read which those are
-    (7.4). The proxy, certificate and log variables are N12 (C10).
+    (7.4). The proxy, certificate and log variables are refused from step
+    1.5 (N12, decided 2026-12-06; C10).
     `OPENAI_API_KEY` passes today and is judged under N1.
 12. **`tui.*` keys.** The `-c` allowlist passes every `tui.*` key. Enumerate
     them for the pinned version and `FAIL` if any runs a command or names a
     URL; the allowlist then has to name the safe keys. In [S1] as of
     2026-12-06 none does (`tui.presets.<n>.input` stores a prompt, and the page
     says a shell command there is unsupported); that is the current docs, not
-    0.172.0's source.
+    0.172.0's source. **Revision 5: name the keys in any case.** A pattern
+    that passes every `tui.*` key passes the ones later versions add, and
+    they do add them: `tui.keymap.agents.next_group` in 0.172.0,
+    `tui.default_cloud_environments` in 0.174.0 (observed: the releases'
+    `config-schema.json`). With the keys named, a new one is refused on `-c`
+    until someone lists it, and nothing has to be held for it.
 13. **Other directories (design).** `FAIL` on a file under `$CODEX_HOME/agents`,
     `skills` or `prompts` that chezmoi does not manage (6.3), and on an
     `AGENTS.override.md` it does not manage (review, recommended). The
     stronger form the review suggests, failing on anything under `$CODEX_HOME`
     that is neither managed nor a named state path, needs the list of what
     Codex writes there, which V26 has to produce first.
-14. **Version (design; N11).** `FAIL` when the binary's version is not the one
-    the launcher's lists were read from.
+14. **Version: withdrawn in revision 5.** Revision 4 failed any binary whose
+    version was not the one the lists were read from. Checks 1 to 3, 6, 18
+    and 19 now compare the binary itself with the lists, whatever its
+    version (6.3). The version is still read and written into the record.
 15. **`[projects]` entries (review, C1).** `FAIL` on any key but `trust_level`
     in a `[projects]` entry of `config.toml`.
 16. **`default.rules` (review, C7).** `FAIL` on any `allow` in
@@ -1612,44 +3012,274 @@ moves to `make codex-selftest`. It is never skipped (review). `~/.codex` is
     for `curl` or `cat` lands in that file, runs unsandboxed and passes the
     launcher's check 6 (ran). This tightens what revision 3 accepted. Its
     cost: one "always allow" in a session fails the next self-test, and Codex
-    then refuses to start until the line is deleted. Whether the launcher
-    also refuses at every start, before the next self-test, is N14.
+    then refuses to start until the line is deleted. The launcher refuses
+    at every start as well, before the next self-test (N14, decided
+    2026-12-06).
 17. **The record is written last**, after the sandbox probes.
+
+**Checks added in revision 5 (design).** Each needs a fact about the binary
+that nobody has (V31); if the fact comes out otherwise, the check returns to
+design and is not quietly dropped.
+
+18. **Features that are on.** Run `codex features list` on the binary under
+    the managed configuration and take the features it reports as enabled.
+    **`HELD`** on any that is not in the launcher's `JUDGED_FEATURES_ON`.
+    1.5 fills that list for 0.172.0 by judging each feature that is on
+    there (74 by the source, verbatim; the binary's own answer is what
+    counts). This is the check that sees a release switch behaviour on:
+    `daemon_updates` arrives in 0.173.0 as stable and on by default (source,
+    verbatim), and a ruling on it is either a key in the managed
+    configuration that turns it off or an entry in the list with the reason
+    it is acceptable. A feature that is off is not a finding, whatever its
+    name. Unverified: what `features list` prints, and that it reflects the
+    configuration and not only the built-in defaults.
+    **The other direction, added after the review of step 1.4:** every
+    feature the managed configuration sets (`memories`, `hooks`,
+    `remote_plugin`, `daemon_auto_start` today) must be reported by the
+    binary, in the state the file sets. A managed feature the binary does
+    not list, or lists as on, is **`HELD`** on a release being checked and a
+    `FAIL` on `current`. Codex ignores a key it does not know (7.2), so a
+    feature renamed in a new version would otherwise come back on with the
+    file unchanged; this is the check that sees it.
+19. **The binary accepts the managed configuration.** Run the binary with
+    `--strict-config` ("Error out when config.toml contains fields that are
+    not recognized by this version of Codex": source, verbatim) in a form
+    that reads the configuration and exits. **`HELD`** when it is rejected:
+    a key the managed files set has been renamed or removed, and the
+    setting would otherwise stop applying with no sign but a start-up line.
+    Keys do get removed: four paths in 0.173.0 and one in 0.174.0
+    (observed: the schemas).
+
+    **What is known about strict mode** (the reviewer of revision 5, from
+    the source at `rust-v0.172.0`; not run): it exists, it works per
+    configuration layer, and it covers unknown feature keys and unknown
+    `tui` keys. As a root flag, `--strict-config` is accepted for a bare
+    start and for `exec`, `review`, `resume`, `fork`, `queue`, `archive`,
+    `unarchive`, `delete` and `doctor`, and rejected for `features`,
+    `sandbox`, `execpolicy`, `mcp`, `plugin`, `login`, `logout`,
+    `completion` and others. `features list` reads the loaded
+    configuration. So the forms V31 tries first are
+    `codex --strict-config doctor` and
+    `codex --strict-config archive <an id that does not exist>`: each
+    should load the configuration, reject or accept it, and exit without
+    starting a session.
+
+    **One managed configuration serves machines on different versions, so
+    the check tolerates, by name, keys the binary is too old or too new to
+    know** (review of revision 5, A7). The Mac's cask can be at 0.174 while
+    Linux runs 0.172, and both read the same rendered file. A ruling that
+    switches `daemon_updates` off writes `features.daemon_updates = false`,
+    which 0.172.0 does not know, and strict mode rejects unknown feature
+    keys: as first drafted, the ruling for the Mac would have stopped Codex
+    on Linux. The design:
+    - The launcher holds `MANAGED_KEY_VERSIONS`: for a managed key that not
+      every supported version knows, its exact path and the versions that
+      know it, `since` and, when a version has dropped it, `before`.
+      `{"features.daemon_updates": {"since": "0.173.0"}}`. A key not in the
+      table is expected in every version. No patterns, no table-wide
+      entries.
+    - For a binary of version V the checker computes the keys V is not
+      expected to know: those with `since` above V or `before` at or below
+      V. It copies the managed files into a temporary home with exactly
+      those keys taken out, runs the strict form there, and requires it to
+      **pass**. So every other managed key is still held to the binary: a
+      key that V should know and does not is `HELD` on a release being
+      checked and `FAIL` on `current`, as before.
+    - It then checks the tolerance is not wider than it claims: on the real
+      files the binary must report exactly as many ignored keys as were
+      taken out (the start-up warning's count, if V31 finds a form that
+      prints it without a session; failing that, the strict form on the
+      real files must fail when the set is not empty and pass when it is).
+    - V comes from the binary's own `--version`, and when the installer
+      calls the checker it must equal the version in the verified tag.
+    - The table is part of `surface_sha256`, and an entry is a line in the
+      floor file's "passes" half (6.2, rule 6): tolerating a key is a way
+      of letting a setting not apply, and the ruling's first line names it.
+    - What Cramer sees: on the older machine Codex prints "Codex is
+      ignoring 1 unrecognized configuration settings" at every start until
+      that machine catches up. `codex --launcher-status` says which keys
+      and why.
+    - Going back to an older version with `hold` no longer needs keys taken
+      out of the file: the table already says the older version does not
+      know them.
+
+    Unverified, all of it V31: that either form applies strict mode and
+    exits; the exit status; whether a profile file is covered; whether the
+    ignored-key count can be read without a session.
+    **This check carries more weight since the review of step 1.4**, which
+    found that without the flag no part of the configuration rejects an
+    unknown key: a renamed key fails open, with only a start-up warning
+    that counts the ignored keys (7.2). So the question the
+    review put, how the pre-switch check knows that the managed keys still
+    take effect, has three answers, in order of strength, and a gap:
+    - *The outcome is probed.* The sandbox profiles, the deny tables, the
+      network tables and the environment policy are tested by what a command
+      can and cannot do (the sandbox probes; V35 to V38), whatever the keys
+      are called.
+    - *The binary reports the state.* Features, by check 18.
+    - *The binary rejects what it does not know.* This check, if V31 comes
+      out as the help text says.
+    - *The gap:* the managed keys that carry part of the posture and have
+      no outcome probe and no report:
+      `approval_policy`, `approvals_reviewer`, `default_permissions`,
+      `web_search`, `cli_auth_credentials_store`,
+      `check_for_update_on_startup`, `history.persistence`,
+      `analytics.enabled`, `feedback.enabled`, and `allow_login_shell` if
+      N21 sets it. For these, `--strict-config` is the only automatic
+      check. **If V31 fails, there is none**, and following releases with
+      those keys unwatched is not something I would ship. The fallbacks, in
+      the order the reviewer of revision 5 set:
+      1. **The start-up warning.** In normal mode the binary says how many
+         settings it is ignoring. The checker runs a form that prints it
+         and requires the count to equal the number of keys the table
+         expects this version not to know. It is the verified binary's own
+         word, which is why it comes first; it gives a count and no names,
+         so one key renamed while another is tolerated away could cancel
+         out, and the tolerated set is therefore removed before counting,
+         as above.
+      2. **The release's `config-schema.json`**, validated against the
+         managed file. It closes its tables to unknown keys at the top
+         level and in 112 of its 222 definitions at 0.172.0 (observed).
+         That file is a release asset with no signature, so it could only
+         ever be trusted to hold an upgrade, and a tampered one would
+         quietly pass a renamed key. Taking the schema from the source tree
+         at the verified tag has the same weakness: the tree is not what
+         was signed.
+      Either fallback returns to design and to review before it is built.
+    The profile files (`solo.config.toml`) and the daemon's JSON settings
+    are not `config.toml`. Whether the flag covers a profile file is part
+    of V31; the JSON file is check 21.
+20. **Notices, never a hold.** Written into the record and printed by
+    `codex --launcher-status`: flags, subcommands and features the lists
+    name that this binary no longer has; a **refused** word whose help text
+    has changed (on a word that passes, a changed text is `HELD`: check 1,
+    A4); and, when the binary is newer than `SOURCE_READ`, that its hidden
+    items have not been read (7.4).
+
+**Checks the review of step 1.4 requires (review, unless marked).** The
+findings behind them are in 7.2; none has been run on a binary.
+
+21. **No second update channel, and no daemon.** `FAIL`, never `HELD`, on
+    any of these, with `--binary` and without:
+    `~/.codex/app-server-daemon/settings.json` is missing, or differs from
+    the managed file in any byte (a missing file means the updater is on;
+    a rewritten one means a server ran and may carry `featureOverrides`);
+    a daemon answers on the default socket; `~/.codex/packages/app-server-daemon`
+    exists. The message for the last two says what to do: stop the server,
+    remove the directory, apply again. 1.5 reads where the default socket is
+    and how to ask it without starting anything. (Design, mine:) when the
+    check runs with `--binary`, it also confirms that the new binary still
+    has `--no-daemon` and still reports `daemon_auto_start` (check 18), so
+    that an upgrade cannot remove either of the launcher's two holds on the
+    daemon without being held.
+22. **Outcome probes on the profiles**, in a temporary directory with
+    decoys, under each permission profile, on Linux and on macOS; each is
+    also a probe in section 9:
+    - A denied path under the home directory cannot be read (V35; this is
+      V29 run, not read).
+    - Under `envious-write`: `mv .env x && cat x` does not print the
+      decoy (V36). The review infers it may: pattern entries deny reading
+      by name, and a profile that can write can rename. If it prints, that
+      returns to design.
+    - `env`, run as an agent command with a sentinel variable exported from
+      the login profile files, does not show the sentinel, and shows only
+      names on the `include_only` list (V37). This is also the evidence for
+      N21.
+    - With the home directory as the workspace, under the `:workspace`
+      base, the `read` extras of `envious-write` (`~/.claude`, `~/.codex`,
+      `~/.config/crew`, `~/.local/bin`, `~/.local/state/codex-launch`, and
+      `~/.local/share/codex` once A5 has added it) are not writable (V38).
+      The probe tries the one that matters most by name: repointing
+      `~/.local/share/codex/current`.
+    - And, since `:workspace` makes them writable, a write to `TMPDIR` and
+      to `/tmp` succeeds and one beside them does not; the probe states
+      this so that the profile's real write set is on record.
+
+    The checker runs all of them with `HOME` set to the account's home and
+    confirms first that the launcher refuses any other (6.3).
+23. **Files that were there before** (7.2): a `rules/default.rules` with an
+    unlisted `allow`, an extra top-level `*.toml` or a `hooks.*` in
+    `~/.codex` that chezmoi does not manage is a `FAIL` under checks 16 and
+    7, as it already was. The checker names the file and removes nothing.
+
+24. **A version on `skip`** (review of revision 5, B5; from step 1.7): the
+    binary's version is in `packages.codex.skip`. `FAIL`, on `current` and
+    on a candidate alike, with the message of 6.2.
+
+**What does not hold an upgrade, on purpose: a new configuration key
+(N17).** The outline Cramer was given says a person is involved when a
+version has "a flag, subcommand, alias, approval value or config key nobody
+has judged". For flags, subcommands, aliases and approval values that is
+checks 1, 2, 3 and 6. For configuration keys I have narrowed it to checks 18
+and 19, and the narrowing is his to accept or reject. The finding behind it:
+the three most recent releases add 11, 8 and 17 key paths each, counting a
+path once though it also appears under `profiles.<name>` (observed: the
+releases' `config-schema.json`, which is not signed). None is a new
+top-level key. Most sit under `features` and under tables the managed files
+do not have and the checker asserts absent (`hooks`, `mcp_servers`, `apps`,
+`plugins`), or are `tui` keys, which check 12 now names. Holding on any new
+key would hold every release for keys that do nothing here; what such a key
+can change shows up as a feature that is on (18), as a key of ours that
+stopped being recognised (19), or in a probe. What this leaves unseen is in
+7.4.
 
 **Launcher changes that come with 1.5,** in the same PR and through the gate:
 the judgement of `--cyber-access-program`; `--oss`, `--local-provider` and
-`--worktree` moved to `UNJUDGED_FLAGS`, with a test per flag (C2); the three
+`--worktree` moved to `UNJUDGED_FLAGS`, with a test per flag (C2; N13);
+`--cloud` and `--env` in `REFUSED_FLAGS`; the three
 hidden `login` flags in `REFUSED_FLAGS`, with a test each (C6);
 `KNOWN_SUBCOMMANDS` and `UNJUDGED_SUBCOMMANDS`, with the eight placed as N15
-says (C5); refusing a `CODEX_HOME` that does not resolve to the default home,
-with 1.2's tests that start from another home changed to match (D1); the judged
-approval values; the remote-control file in the digest; the version the lists
-were read from, as a constant; `--no-daemon` if that is the daemon's answer
-(7.2); the wider `default.rules` check, unless Cramer answers N14 the other
-way (C7); N9 and N12 if he has answered them. The `AGENTS.md` entry for the
+says (C5); `mcp logout` refused (N9); the proxy, certificate and log
+variables refused (N12); refusing a `CODEX_HOME` that does not resolve to
+the default home, with 1.2's tests that start from another home changed to
+match (D1); the judged approval values; which known flags take a value;
+`JUDGED_FEATURES_ON`; the `tui` keys by name; the remote-control file in the
+digest; the record's `surface_sha256` and schema 2, `--launcher-probe-key`
+with a path, `--launcher-status`, and the constants `JUDGED_THROUGH` and
+`SOURCE_READ` in place of the version constant revision 4 planned (6.3);
+`--no-daemon` added to every start that takes it, `agents` refused, a `HOME`
+that is not the account's home refused, and the daemon's settings file in
+the digest (the review of step 1.4; 6.3); `MANAGED_KEY_VERSIONS` and
+`JUDGED_HELP` (checks 19 and 1); the wider
+`default.rules` check (C7; N14). The `AGENTS.md` entry for the
 launcher on the 1.2 branch still lists only `cloud` among the refused
 subcommands and is corrected here.
 
-**Done when** the self-test's own tests pass against a stand-in binary, as
-1.2's do (each check above failing and passing; no record written on any
-`FAIL`; a stale record removed; the fast tier with a record present), and
-`make codex-selftest` passes on one real machine with a real Codex, which is
-Cramer's to run. Gate.
+**Done when** the checker's own tests pass against a stand-in binary, as
+1.2's do (each check above failing or holding, and passing; exit 0, 3 and 1
+each reached; no record written on a `HELD` or a `FAIL`, and the `held/`
+file written; a stale record removed; a record with another
+`surface_sha256` refused by the launcher; `--binary` checking a second
+install while `current` and its record stay untouched; the fast tier with a
+record present; a missing, a changed and a rewritten daemon settings file,
+a stand-in daemon answering on the socket and a
+`packages/app-server-daemon` directory each failing; a managed feature the
+stand-in no longer lists; the launcher refusing another `HOME` and adding
+`--no-daemon`; the floor test and the help-text test each failing on a
+launcher that differs from its file), and `make codex-selftest` passes on
+one real machine with a real Codex, which is Cramer's to run. That run
+happens in two steps, both inside the 1.5 PR (R2): the first reports every
+passing word as held and prints its help text; the ruling that puts those
+texts in `tests/golden/codex/judged-help.json` and their digests in the
+launcher is reviewed against the source and committed to the same PR; the
+second run passes. Gate.
 
-#### 7.4 Not verified, and what a version bump requires
+#### 7.4 Not verified, what a new version takes, and what no check catches
 
 The reviewer could not verify the items below for 0.172.0. Step 1.5 closes
-each one, or records that it stays open, and **each is open again at every
-version bump.**
+each one, or records that it stays open. In revision 4 each was open again
+at every version bump; with a version that moves by itself, **each is open
+again at every ruling, and between rulings nobody reads them** ("What
+automatic checking cannot catch", below).
 
 | Not verified | Why it matters |
 |---|---|
-| `cli/src/main.rs` beyond its first 100,000 characters, verbatim | An unread subcommand or flag. The second half has been read in summary only: dispatch code and tests, no argument definitions seen (source) |
+| `cli/src/main.rs` beyond its first 100,000 characters, verbatim | An unread subcommand or flag. The second half had been read in summary only. **Narrowed in revision 5:** I fetched the whole file at the tag (182,705 characters) and searched it for every `hide`, `alias`, `visible_alias`, `trailing_var_arg`, `allow_hyphen_values`, `last = true` and `cfg(` (source, verbatim). Searched, not read end to end, and the argument structs it imports from other crates are not in it |
 | `codex_tui`: the daemon attach, what triggers the update action, the name of `check_for_update_on_startup` | An unattended update, or a session attached to a server nobody checked. Step 1.4 closes this one, not 1.5 (7.2) |
 | The argument structs of every subcommand but `exec` | A flag of `review`, `resume`, `mcp` and the rest that nobody judged |
 | `agents`, `app`, `archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts`, `migrate-nfs-db` (C5) | They exist at the tag (source) and pass the launcher today (ran, six of the eight). The rulings in N15 are provisional until the 1.5 gate has them checked in the source; the argument structs of `app` and `migrate-*` are unread |
-| Everything hidden. The known ones: `tcp-tunnel`, `git-credential`, `execpolicy`, `responses-api-proxy`, `app-server --remote-control`; and, found in the review of this revision (source), `login --experimental_issuer`, `login --experimental_client-id`, `login --api-key` (C6) and `debug clear-memories` | Help cannot show hidden items, so the help comparison cannot catch a new one. **Reading the source is a manual step.** That three more turned up on a second reading says the first was not complete |
-| The values of `ApprovalModeCliArg` | `--ask-for-approval` is passed with any value. Two values at the tag, `on-request` and `never` (source); not seen verbatim, and no binary was run |
+| Everything hidden. The known ones: `tcp-tunnel`, `git-credential`, `execpolicy`, `responses-api-proxy`, `app-server --remote-control`; and, found in the review of revision 4 (source), `login --experimental_issuer`, `login --experimental_client-id`, `login --api-key` (C6) and `debug clear-memories`. **Found in revision 5** (source, verbatim: `cli/src/main.rs`): `debug trace-reduce`; `app-server --managed-daemon`; `app-server generate-internal-json-schema`; and `app-server daemon pid-update-loop` ("[internal] Run the detached pid-backed standalone updater loop"), with its hidden `--check-package-ownership` and `--restore-release`. All four sit under words the launcher already refuses or will refuse (`app-server`; `debug` by N15) | Help cannot show hidden items, so the help comparison cannot catch a new one. **Reading the source is a manual step.** Three more turned up on the second reading and four on the third, each time under a different search: no reading so far can be called complete. The updater loop is a pointer for step 1.4's question about unattended updates (7.2) |
+| The values of `ApprovalModeCliArg` | `--ask-for-approval` is passed with any value. Two values at the tag, `on-request` and `never` (source, verbatim; the same at `rust-v0.174.0`). No binary was run |
 | Whether the app-server protocol lets a client override the sandbox | Moot while `app-server`, `exec-server` and `remote-control` are refused; `bin/codex-exec-server` is still installed, outside the launcher |
 | What `update` and `remote-control` actually do | The reviewer went by their doc comments |
 | The verbs under `plugin marketplace` | The verbs under `plugin` are `add`, `list`, `marketplace` and `remove` (source), which matches the launcher (review, recommended). `marketplace_cmd.rs` is still unread, so `upgrade` and the marketplace verbs rest on the engineer's reading |
@@ -1674,18 +3304,133 @@ tests with no argument definitions seen (source). All by the reviewer. The
 launcher's comments also cite `marketplace_cmd.rs`, which no reviewer has
 read. The self-test records the list in the probe record.
 
-**A version bump** is a change to `packages.codex.version` or its hashes, or
-on macOS a new cask version (N11). It takes, in order:
+**Fetched whole and searched for revision 5** (source, verbatim; 2026-12-06;
+[S35]): `cli/src/main.rs`, `tui/src/cli.rs`, `exec/src/cli.rs`,
+`utils/cli/src/shared_options.rs` and `features/src/lib.rs` at
+`rust-v0.172.0`, `rust-v0.173.0` and `rust-v0.174.0`;
+`utils/cli/src/approval_mode_cli_arg.rs` at the first and last;
+`utils/cli/src/cloud_options.rs` at the last, where it first exists. What
+that showed between versions: the argument attributes of `cli/src/main.rs`
+are unchanged from 0.172.0 to 0.173.0; 0.174.0 adds `--cloud` and `--env`
+through `tui/src/cli.rs`; and features change at every release (below).
+`trailing_var_arg = true` is present once in `cli/src/main.rs` at 0.172.0,
+on the command of `codex sandbox` in the variant compiled for systems other
+than Linux, macOS and Windows; the Linux and macOS argument structs
+(`LinuxSandboxCommand`, `SeatbeltCommand`) are in another file I did not
+fetch, and most likely carry the same attribute (inferred). No
+`allow_hyphen_values` and no `last = true` in the files searched.
 
-1. The change to the pin, through the gate (6.2).
-2. Cramer's `cosign` verification of the new archive, and `verified_sha256`
-   in a commit of his own.
-3. The source files above read again at the new tag, with a search for
-   `allow_hyphen_values`, `trailing_var_arg` and `last = true`, each of which
-   changes what a bare `--` means (review, recommended), and for hidden flags,
-   subcommands and aliases; the launcher's sets and the version they name
-   updated; that launcher change through the gate.
-4. A self-test pass on the new binary, which writes the record.
+**What a new version takes now.** Revision 4 had four steps for every
+version, two of them a person's. Revision 5 has two paths.
+
+*With nothing unjudged in it* (from step 1.7, on Linux): nobody. The
+installer verifies the signature, waits out the delay, runs the checker on
+the new binary and switches (6.2). No commit, no review.
+
+*With something unjudged in it*: the upgrade is held, Codex keeps running
+the old version, and the installer says so in one line at each apply. It
+moves when a **ruling** is merged. A ruling is a change to this repo that
+makes the finding go away: a word added to one of the launcher's sets, a
+feature added to `JUDGED_FEATURES_ON`, or a key added to the managed
+configuration that turns something off. It can be prepared by an agent from
+the `held/` file; it does not need a commit of Cramer's own; it goes through
+the gate (6.2, rule 4), and the reviewer does three things there:
+
+1. Judges each finding: what the word or feature does, from its help text
+   and from the source at the new tag, and which set it belongs in. When in
+   doubt it is refused; a refused word still lets the upgrade through.
+2. **Reads the hidden items at the new tag**: the files listed above,
+   fetched verbatim, searched for `hide`, `alias`, `allow_hyphen_values`,
+   `trailing_var_arg`, `last = true` and `cfg(`, and compared with the same
+   search at `SOURCE_READ`. This is the source-reading item of revision 4's
+   checklist; it now rides on the ruling. `SOURCE_READ` moves to the new
+   tag in the same change. **The files the review of step 1.4 read to find
+   the daemon and its updater join that list** (review of revision 5, A8,
+   which supplied it), all under `codex-rs/`:
+   - `app-server-daemon/src/lib.rs`, `settings.rs`, `update_loop.rs`,
+     `prepare_install.rs`: the server, its settings file and its updater.
+     `settings.rs` is where the JSON keys of
+     `app-server-daemon/settings.json` are defined, and **that file's keys
+     are the one hold on the updater with no automatic check for a
+     rename**: a renamed `updater.autoUpdateEnabled` leaves the managed
+     file in place, byte for byte, and switches nothing off. This reading
+     is its only check.
+   - `tui/src/startup_orchestration.rs`, `daemon_startup.rs`, `lib.rs`:
+     what a plain start launches and attaches to.
+   - `features/src/lib.rs`: the features and their defaults.
+   - `config/src/strict_config.rs`: what strict mode covers and what the
+     ignored-key warning says.
+   - `cli/src/main.rs`.
+
+   The reading asks the same questions each time: what starts a server,
+   what makes it update, and which names switch each off.
+   **And the schema diff**: `config-schema.json` as it stands in the
+   source tree at the new tag, compared with the one at `SOURCE_READ`,
+   read for keys that are new, gone or renamed. Taken from the tag's tree
+   and not from the release asset, and read by a person as part of a
+   reviewed ruling, which is a different use from trusting it in an
+   unattended check (7.3, check 19). This is also the reviewer's condition
+   for accepting N17.
+3. Reads the release notes for the versions in between, for a change in
+   what an existing word does.
+
+After the merge, the next apply deploys the launcher, checks `current`
+again against the new lists, and checks the held version again from the
+copy already on disk.
+
+**How often.** Of the two releases after 0.172.0, both would be held:
+0.173.0 for two features newly on (`daemon_updates`,
+`mcp_connection_sharing`), 0.174.0 for four more
+(`concurrent_reasoning_summaries`, `gateway_setup_wizard`,
+`gcp_setup_wizard`, `mcp_shared_repl_cwd`) and for `--cloud` and `--env`
+(source, verbatim; the feature counts are from a pattern match and the
+binary's own answer is what the checker will use). Two releases are thin
+evidence, but they do not suggest that a release with nothing new is the
+common case. So what the design removes for certain is the hand
+verification of every version and the wait for a person on a release that
+changes nothing visible; what it keeps is a judgement, through the gate,
+at roughly the pace Codex adds features. A patch release is the likely
+exception.
+
+**What automatic checking cannot catch.** Everything the checker knows
+about a new binary comes from three places: what help prints, what
+`features list` prints, and what the probes exercise. Outside those:
+
+| Not seen by the checker | What limits the damage | What is left |
+|---|---|---|
+| **A hidden flag, subcommand or alias** added in the new version | It needs someone to type it, or something an agent read to tell it to. The hidden subcommands found so far are refused or under a refused word, except `execpolicy`, which the checker uses; the hidden flags are not all so (`login`'s three passed until C6). It is read at the next ruling | Open from the day the version is switched to until the next ruling. With `--cloud` as the model of what a single flag can do, this is the largest gap, and the allowlist launcher (N19) is what closes it |
+| **A known word that now does something else**, or takes a value it did not | Arity is compared, and a changed help text on a word that passes holds the upgrade (check 1; A4); the sandbox probes do not depend on the word | A change of meaning with the same help text and the same arity is not seen |
+| **A default that changes without a feature flag**: a new top-level configuration key that is on by default, a changed built-in | The probes test the outcome that matters, not the setting: writes outside, each class of denied read, an outbound connection, the rule table | Behaviour the probes do not exercise: what is sent to OpenAI, what is written under `$CODEX_HOME`, what a background task does |
+| **Behaviour switched on from OpenAI's side** after the check. `features.statsig_gates` appears in 0.174.0, under development and off by default (source, verbatim), and its name says what it is for | The check runs offline, so it cannot see this at all. The sandbox is enforced locally | A session that behaves differently from the binary that was checked. Not specific to `latest`: true of every version, and of Claude Code |
+| **A managed key the new version has renamed or dropped.** Codex ignores a key it does not know, so the setting goes back to its default with only a start-up warning that counts ignored keys (the review of step 1.4, as corrected; source) | The outcome probes for the sandbox, the denies, the network and the environment; `features list` for features (check 18); `--strict-config` for everything else (check 19) | If V31 fails, the keys listed under check 19 are unwatched, and that returns to design before `latest` is switched on. A key that keeps its name and changes its meaning is not seen by any of the three |
+| **Codex's own updater, or the daemon, coming back another way**: a new feature, a new settings key, a new subcommand that starts a server | A new feature that is on holds the upgrade (`daemon_updates` in 0.173.0 will); a new visible subcommand holds it; the checker fails on a daemon that answers and on its package directory (check 21) | A new way to start an updater that is behind no feature, shows in no help and leaves neither of those traces. The source reading at each ruling is what looks for it, so it has the same window as a hidden flag |
+| **A new environment variable** the binary reads | The `CODEX_` prefix is refused whole; the others are named | A new variable outside the prefix. Which variables any version reads is still unread (table above) |
+| **A release that is correctly signed and bad**: a compromised workflow, or simply a serious bug | `min_age_days`; `skip`, once somebody knows; the probes | Anything the probes do not exercise and nobody notices in seven days (6.2) |
+| **The help parser misreading the output** | An unparsable line under a known heading is a `FAIL` (check 1); the stand-in tests | A layout change that parses cleanly and hides a flag |
+| **macOS, under the cask** | Homebrew's digest, the Team ID, the same checker | No delay, no signing identity tied to the tag, and nothing to fall back to (6.2; N18) |
+
+**The residual risk, in one paragraph.** Under revision 4 nothing reached
+`codex` until a person had verified the archive and someone had read the
+source, hidden items included, at that tag. Under revision 5 a version
+reaches `codex` when the signature, the age and the checker agree, and the
+source is read only when the checker finds something to rule on. The
+exposure is therefore a new hidden item, or a silent change of meaning, in
+a version that otherwise shows nothing new, for as long as no ruling comes
+along. By the evidence above rulings will be frequent, which keeps that
+window short in practice but is not a guarantee: the design does not set a
+limit on how far `current` may run ahead of `SOURCE_READ`. Whether it
+should (hold any version more than, say, two minor versions past the last
+reading) is N20; I have assumed no limit, with the notice of check 20.
+**The review of revision 5 does not accept that assumption with the
+launcher as a denylist** (B7): `latest` is switched on only with the
+allowlist launcher of 6.3, which refuses a hidden flag when it is typed
+whatever version it came in, or with the two-version limit. With the
+allowlist, what is left of this paragraph is a hidden change of meaning in
+a word that passes, and a hidden subcommand reached through a word that
+passes; a hidden flag or subcommand typed by name is refused.
+What bounds all of it is unchanged: the sandbox and the rules are enforced
+by the binary on this machine and probed on every new binary before it
+runs, and the launcher was never the boundary (6.3).
 
 ### Phase 2: `crew`'s privileged core, then the engineer
 
@@ -1717,40 +3462,106 @@ has landed. Step 2.1's gate also settles the `CODEX_*` environment (3.4).
 (`network.domains` [S9], its own review); `git lfs push` in `crew push`;
 `/etc/codex/requirements.toml` (D8); `crew` as an MCP server (M4).
 
-**Next task for craft-engineer:** finish step 1.3 (7.1), which is being
-built. Then 1.4 (7.2), which verifies V29 before its gate, the Claude-side
-`//**/` follow-up of 3.5, and 1.5 (7.3), whose PR carries the 1.2 branch. A
-real version is held only after Cramer's `cosign` verification (V16).
+**Next task for craft-engineer:** step 1.4 (7.2) is built and being amended
+after its review, and the Claude-side `//**/` follow-up of 3.5 is being
+built. **Two lines are owed to step 1.4's files, and the reviewer has
+ruled on how they arrive** (re-review of revision 5): as a follow-up
+branch that goes through the gate itself, not as a condition on applying
+1.4.
+
+| Line | When |
+|---|---|
+| `"~/.local/share/codex" = "read"` among the extras of `envious-write` (A5) | On `main` no later than the merge that brings in 1.2 and 1.5, since that merge is what puts installs and the `current` link in that directory |
+| `allow_login_shell = false` | Only after Cramer answers N21, and only if he answers as recommended |
+
+Next is 1.5 (7.3), whose PR carries the 1.2
+branch, **once Cramer has answered N19**, which decides whether its
+argument check is the denylist or the allowlist of 6.3.1: the checker as a
+deployed file with `--binary` and three results, the launcher changes
+listed there, the floor file and its test, and what the review of step 1.4
+requires, the daemon first (check 21, `--no-daemon`, the settings file in
+the digest). The installer half of 1.7 (6.2) can be built alongside it
+against a stand-in checker, and is switched on only after the conditions
+listed under "What revision 5 adds to the order" (section 7). Until 1.7 a real version installs only after his
+verification of that version by hand, as built.
 
 ## 8. Decisions
 
 **Answered:** D0 yes (cleared for regulated repos), D1 a team, now four roles,
 D2 the lead may push, D3 approvals go to him, D5 shared partials, D6 model
-unset, D8 `/etc/codex` deferred.
+unset, D8 `/etc/codex` deferred. **D7: "latest release"**, his original
+answer, which revision 4 put behind a hand-verified hold and revision 5
+designs to (6.2). The outline he was given says "after a delay of
+a few days"; the design's default is 7 (`min_age_days`), one value, and
+dropping the signature requirement is not offered.
 
-**Assumed, open.** Each is designed to the conservative position. A different
-answer is the edit in the last column.
+**Decided by Cramer by default, 2026-12-06.** He was not asked these one by
+one. He said "use reasonable defaults for everything else", and these are
+the defaults the orchestrator told him it was taking. They are recorded as
+his decisions on that basis, and each is one small gated change to reverse.
+
+| # | Question | Decided | Where it lands |
+|---|---|---|---|
+| N9 | `codex mcp logout <name>` through the launcher | Refused. It only deletes stored MCP tokens (source), and phase 1 manages no MCP server | Step 1.5: `logout` in the `mcp` entry of `REFUSED_VERBS`, and the 1.2 test that asserts it launches changes (6.3) |
+| N10 | Which Codex version he verifies and holds | Superseded by `latest` mode. 0.172.0 is the starting point: the version held as built, and from step 1.7 the baseline a fresh machine installs first and below which nothing is installed (6.2) | `packages.codex.version` |
+| N11 | macOS runs the cask's version, which Homebrew moves | A Mac refuses to start a Codex version that has not passed the checks. With revision 5 "the checks" are the checker's comparison of that binary with the lists, not equality with one version (6.2, 7.3) | Step 1.5. What it costs on a Mac, and the optional step that softens it, are N18 |
+| N12 | Proxy, certificate and log variables in the environment Codex starts with: `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and their lowercase forms, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `RUST_LOG` (the list as the review completed it, C10) | Refused. A proxy or a certificate file puts the traffic in front of someone else, and trace-level logs could write prompts, possibly with PHI, to disk. If Queue's network needs a proxy or a private CA, he says so and those names pass | Step 1.5: `REFUSED_ENVIRONMENT_NAMES` |
+| N13 | `--oss`, `--local-provider`, `--worktree` through the launcher | Refused, all three | Step 1.5: moved from `KNOWN_FLAGS` to `UNJUDGED_FLAGS` |
+| N14 | An `allow` in `~/.codex/rules/default.rules` that is not on the 5.4 list | The launcher refuses to start on one, at every start, and on any statement that is not a plain `prefix_rule(...)` call. The message names the line to delete | Step 1.5: the launcher's check 6 widened; 1.2's tests that launch with an `allow` on `ls` change with it |
+| N15 | The eight subcommands nobody had ruled on | `archive`, `unarchive` and `delete` pass. `app`, `debug`, `migrate-nfs-db`, `migrate-rollouts` and `agents` are refused. **Still to be confirmed against the source at the 1.5 gate**, each placement. These were the reviewer's provisional rulings, and its reasons stand (source): `app` "opens the app installer if missing"; `debug app-server send-message-v2` is refused today only for the word `app-server`, and the hidden `debug clear-memories` deletes state; `agents` waited on the daemon question of 7.2, which the review of step 1.4 has answered: it starts the daemon whatever the feature says, so it stays refused | Step 1.5: `KNOWN_SUBCOMMANDS` and `REFUSED_SUBCOMMANDS` (7.3, check 2) |
+| N16 | `*.pem` and `*.key` for Claude: the session's tree only, or filesystem-wide | Filesystem-wide (`Read(//**/*.key)`, `Read(//**/*.pem)`). `*.pem` is backed off if it proves noisy; nobody has measured what else it stops a Claude agent reading | The `//**/` follow-up of 3.5, being built; one `claude:` entry each in `agent-secrets.yaml` |
+
+**A point of record on N9 and N16.** The reviewer of revision 5 noted that
+these two land on the stricter answer, which revision 4 had not assumed (it
+left `mcp logout` passing as built, and assumed nothing for `*.pem` and
+`*.key`), and asked for them to be confirmed, not having seen what Cramer
+was told. Confirmed by the orchestrator on 2026-12-06: refusing
+`mcp logout`, and blocking `*.key` and `*.pem` filesystem-wide for Claude,
+are the answers Cramer was given that day as the defaults being taken. They
+are correct as recorded above.
+
+**The security reviewer's recommendations on the items opened in revision
+5** (its review of b2fb267, 2026-12-06). **Each is still open and Cramer's
+to decide; he is being asked.** The "Assumed" column of the table below is
+what the design does until he answers.
+
+| # | The reviewer recommends | What changes in the design if he agrees |
+|---|---|---|
+| N17 | Accept the narrowing, **with the schema diff read at each ruling** | Nothing in the checker; the schema diff is already a step of every ruling (7.4, from A8) |
+| N18 | **Build step 1.8 before Codex is used on the Mac for regulated repos**; until then keep the refusal. Its reason: the delay protects Linux only. On the Mac a cask version a few hours old is executed by the checker at the next apply, outside any sandbox | Step 1.8 stops being optional for a Mac that does regulated work, and becomes a condition on regulated use there (section 9), not on the merge of 1.5 |
+| N19 | **Yes to the allowlist launcher, decided before step 1.5 is built.** 1.5 already has to record each flag's arity and identify subcommands, and the allowlist is the only control on hidden flags under `latest` | Step 1.5 builds 6.3's allowlist variant in place of the denylist. The section is written for both and marked pending |
+| N20 | **No limit if N19 is yes. Otherwise hold at two minor versions past `SOURCE_READ`** | With the allowlist: nothing. With the denylist: one more `HELD` finding in the checker, "hidden items unread", when the binary is more than two minor versions past `SOURCE_READ` |
+| N21 | **`allow_login_shell = false`** | One line in the managed configuration, on a follow-up branch through the gate, only after Cramer has answered (the reviewer's ruling at the re-review; section 7, "Next task") |
+
+**Not open, whatever he answers (review of revision 5, B7): `latest` is not
+switched on with a denylist launcher and no limit on the distance from
+`SOURCE_READ`.** One of the two has to be there: the allowlist (N19), or
+the two-minor-version hold (N20). A denylist with no limit means a hidden
+flag added in any release reaches `codex` unread for as long as no ruling
+happens to come along, and that is the residual risk of 7.4 with nothing
+bounding it. This is a precondition of step 1.7, beside V30, V31 and the
+trust-anchor commit. `hold` mode, as built and as it merges with 1.5, is
+not affected.
+
+**Assumed, open.** Each is designed to the conservative position unless the
+row says otherwise. A different answer is the edit in the last column.
 
 | # | Question | Assumed | If he answers otherwise |
 |---|---|---|---|
 | D4 | Plain `codex` in his checkout: read-only lead, or workspace-write | Read-only | One line: `default_permissions`. Section 5.8 |
-| D7 | Linux install | Held at a hand-verified version now; "latest" at least 7 days old, signature mandatory, after V16 | `packages.codex.mode`, `min_age_days`. Dropping the signature requirement is not offered |
 | N1 | Which sign-in Codex uses for Queue work | Unknown. **Blocks use on regulated repos, not the build**; probes use scratch repos and synthetic data. His answer also settles whether `OPENAI_API_KEY`, which the launcher passes today, and `CODEX_API_KEY`, which it refuses, belong in the environment (3.4; C10) | The compliance checklist in section 9 |
 | N2 | `crew push`: prompt or allow | `prompt`. The flip is his own edit to `envious.rules` | One word in one rule |
 | N3 | PRs | Every PR is a prompt | `crew pr` to `allow`, with the yes asked in conversation as on the Claude side |
 | N4 | May the lead waive the gate | Not in a regulated repo: every branch is reviewed. A recorded waiver only where the repo is marked not regulated | One condition in `crew integrate` |
-| N5 | `cosign` | Required; pinned in `packages.yaml`, unverified, and read by nothing until `latest` is built | None offered: without it `latest` mode cannot run |
+| N5 | `cosign` | Required; pinned in `packages.yaml`, unverified, and read by nothing until step 1.7. From 1.7 it is the one program the installer trusts to say who built a release, and its pin, with the signer's identity, is what Cramer vouches for by hand (6.2) | None offered: without it `latest` mode cannot run |
 | N6 | `docs/` deploying to `~/docs` | `docs` added to `.chezmoiignore`; the files already deployed are named one by one in `.chezmoiremove`, never the directory, which may hold his own files (step 1.4) | Drop both |
 | N7 (new) | Web search inside Codex | Off | `web_search = "cached"` once V22 passes |
 | N8 (new) | Which GitHub owners `crew push` may push to | The list starts empty, so `crew push` refuses until he names them (his user, the work organisation). Owners are matched exactly, case-insensitively. The list lives in the read-only `~/.config/crew/config.toml` | Chezmoi data that renders that file |
-| N9 (rev 4) | `codex mcp logout <name>` through the launcher | **Not at the conservative position:** as built it passes. It only deletes stored MCP tokens (source), and the reviews of 1.2 ruled only on `mcp add`, `remove` and `login`. The stricter answer is to refuse it, since phase 1 manages no MCP server; the reviewer of this revision would refuse it and rates it Low, not a condition. The built behaviour stands until he answers | One word in `REFUSED_VERBS` and one test line, through the gate |
-| N10 (rev 4) | Which Codex version he verifies and holds | 0.172.0: it is the pin, the launcher's lists were read from its source, and it was the newest stable release at least 7 days old on 2026-12-05. Nothing installs on Linux until he has verified one | Another version is a version bump (7.4) |
-| N11 (rev 4) | macOS runs the cask's version, which Homebrew moves; the launcher's lists and the source reading are for one version | The self-test fails when the binary's version is not the one the lists were read from (7.3, check 14). After a `brew upgrade`, Codex on the Mac refuses to start until the version-bump steps are done for that version. If the cask is already past 0.172.0, that is the state right after the merge | Rely on the help comparison alone on macOS and accept that hidden items are unread for that version; or install the held release on macOS as on Linux, a new installer path with its own review |
-| N12 (rev 4) | Proxy, certificate and log variables in the environment Codex starts with: `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and their lowercase forms, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `RUST_LOG` (the list as the review completed it, C10) | Refused: step 1.5 adds these names to `REFUSED_ENVIRONMENT_NAMES`. A proxy or a certificate file puts the traffic in front of someone else, and trace-level logs could write prompts, possibly with PHI, to disk | If Queue's network needs a proxy or a private CA, he says so and those names pass; `RUST_LOG` could pass at `info` and above |
-| N13 (rev 4, from the review) | `--oss`, `--local-provider`, `--worktree` through the launcher | Refused, all three, in phase 1: step 1.5 moves them from `KNOWN_FLAGS` to `UNJUDGED_FLAGS`. The first two send requests to another provider; the third has Codex write `.git` itself and run somewhere the project check did not look (source for what the flags do). They pass today | He names the one he wants; it goes back to `KNOWN_FLAGS` with its reason, through the gate. `--worktree` would also need the project check to follow it |
-| N14 (rev 4, from the review) | Does the launcher refuse, at every start, any `allow` in `~/.codex/rules/default.rules` that is not on the 5.4 list? Today it refuses only the dangerous first words of 6.3; the self-test will fail on any (7.3, check 16) | Refuse: step 1.5 widens the launcher's check 6 to any `allow`, and to any statement that is not a plain `prefix_rule(...)` call. An "always allow" answered in the TUI then stops the next start, and the message names the line to delete. 1.2's tests that launch with an `allow` on `ls` change with it | Leave the launcher as built and rely on the self-test: an unlisted `allow` then runs unsandboxed until the next apply |
-| N15 (rev 4, from the review) | The eight subcommands nobody ruled on: `agents`, `app`, `archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts`, `migrate-nfs-db`. All pass today | Refused until ruled (7.3, check 2). The reviewer's provisional rulings, which the 1.5 gate confirms against the source (all of this is source): refuse `app` (it "opens the app installer if missing"), `debug` (`debug app-server send-message-v2` is refused today only for the word `app-server`, and the hidden `debug clear-memories` deletes state), `migrate-nfs-db` and `migrate-rollouts`; refuse `agents` until the daemon question of 7.2 is answered; `archive`, `unarchive` and `delete` can pass once confirmed | He wants one of the refused ones: it is ruled on at the gate and moves to `KNOWN_SUBCOMMANDS` |
-| N16 (rev 4, from step 1.3) | Are `*.pem` and `*.key` denied to Claude filesystem-wide (`Read(//**/*.pem)`, `Read(//**/*.key)`), or only inside the session's directory tree as today? | Not assumed either way. Filesystem-wide is the stricter answer; nobody has checked what else it would stop a Claude agent reading. Until he answers, these two stay as they are, and the follow-up before step 1.5 adds `//**/` spellings for the other workspace globs (3.5) | His answer is one `claude:` entry each in `agent-secrets.yaml`, through the gate |
+| N17 (rev 5) | What "a config key nobody has judged" holds an upgrade on. The outline he was given lists "a flag, subcommand, alias, approval value or config key nobody has judged" | **Narrower than the widest reading of that sentence, and his to accept.** Held: a feature that is on under the managed configuration and is not on the judged list, and a managed key the new version rejects (7.3, checks 18 and 19). Not held: a key that is merely new in the schema. The three latest releases add 11, 8 and 17 key paths each (observed), so holding on every one would hold every release, mostly for keys under tables the managed files do not have | Hold on any new key path: the checker also compares the release's `config-schema.json` with a judged list in the repo. That file is not signed, so it would have to be taken from the binary instead, and nobody has checked that the binary can print it |
+| N18 (rev 5) | macOS: the cask moves with no delay, and when a new version is held there is no older one to run (6.2) | The cask as it is, with N11 as decided: after a `brew upgrade` to a version with something unjudged, Codex on the Mac does not start until the ruling is merged. By the evidence in 7.4 that is most upgrades | Step 1.8: the installer adopts the cask's package into `~/.local/share/codex/` after the delay and the check, and the Mac keeps running the last version that passed. A macOS path only he can run for real |
+| N19 (rev 5) | Should the launcher pass only judged words, instead of refusing listed ones? **To be answered before step 1.5 is built** | Until he answers: the denylist, as built. Both variants are designed. The allowlist is 6.3.1, complete enough to build from; it is the only thing here that stops a new hidden flag, the reviewers of revisions 4 and 5 both call it stronger, and I recommend it | Yes: step 1.5 builds 6.3.1 in place of the denylist's argument check; one-word prompts and names go after `--`; `--image` is refused until V39. No: the denylist stands, and `latest` needs N20's limit (B7) |
+| N21 (rev 5, from the review of step 1.4) | `allow_login_shell`. It defaults to true: the model may ask for a login shell, and a command that does not say gets one (observed: the 0.172.0 schema). A login shell runs his profile files again inside the agent's command, so anything they export or start is back (inferred: the policy builds the environment the shell starts with, and the profile files run after that; V37 tests it) | **`false`**, the conservative position: a command never gets a login shell. Not in the 1.4 files as read at 29e5d15; it lands as one line in the managed configuration, through the gate, in 1.4 if that branch is still open or with 1.5. V37 is the evidence either way | Leave it at Codex's default if tools that only his profile files set up (a `PATH` entry, `mise`) turn out to be missing from agent commands. `PATH` itself is inherited, so I expect little to break, and have not run it |
+| N20 (rev 5) | How far may the running version get ahead of the last reading of hidden items? (7.4) | No limit. The source is read at each ruling, the record and `--launcher-status` say which tag was read, and by the evidence rulings will be frequent. **Not acceptable for `latest` together with a denylist** (B7, above): this assumption stands only if N19 is yes | A limit in the checker: a version more than N minor versions past `SOURCE_READ` is held with the finding "hidden items unread". Stricter, and it brings back a human step on a schedule |
 
 ## 9. Risks, probes and the compliance checklist
 
@@ -1763,7 +3574,11 @@ answer is the edit in the last column.
 3. **Cross-tool exposure** (3.8) is reduced, not closed.
 4. **A generalist without the network** may be of limited use for
    infrastructure and hardware work (5.1).
-5. **The signing identity is derived, not observed** (6.2). Until V16, a hold.
+5. **The signing identity is observed, not yet verified** (6.2): read from
+   two real bundles, with no `cosign` run. Until V30 and Cramer's own
+   commit, `latest` cannot be switched on. After that, everything about who
+   built a release rests on one `cosign` binary held to a hash he vouched
+   for, and on Sigstore's roots as that binary embeds them.
 6. **Transcripts on disk** (3.5): session files exist while resume does.
 7. **Two leads, one integration workspace.** `crew integrate`'s clean-and-at-tip
    check stops the second one.
@@ -1773,16 +3588,54 @@ answer is the edit in the last column.
 9. **The secret list is a deny list.** A credential file nobody listed is
    readable. The alternative, a read allowlist (`:minimal` plus the workspace),
    is the stronger design and breaks most toolchains; not proposed.
-10. **The launcher's lists are a denylist read from one version's source.** A
-    new flag or a hidden subcommand passes until someone reads it. Mitigation:
-    the help comparison and the version check in the self-test, and the source
-    reading at each bump (7.4). The reviewer notes that an allowlist of
-    subcommands would be stronger and becomes workable once 1.5 knows which
-    flags take values.
-11. **The self-test is the only thing that makes `codex` start.** A fault that
-    fails closed takes Codex away; one that passes wrongly writes a record for
-    a setup nobody probed. Mitigation: its own tests against a stand-in
-    binary, including "no record on any `FAIL`", and the gate.
+10. **The launcher's lists are a denylist, and from step 1.7 they are older
+    than the binary they guard.** A new visible flag or subcommand holds the
+    upgrade (7.3); a new hidden one passes until the next ruling reads the
+    source (7.4). `--cloud`, new in 0.174.0, shows what one flag can be.
+    Mitigation: the help comparison before the switch, and the source
+    reading at each ruling. The reviewer of revision 4 noted that an
+    allowlist would be stronger and becomes workable once 1.5 knows which
+    flags take values; revision 5 makes that case stronger, designs it
+    (6.3.1) and recommends it, as does its reviewer (N19, open). Without it,
+    `latest` is not switched on unless the distance from the last source
+    reading is limited (B7).
+11. **The checker is the only thing that makes `codex` start, and from step
+    1.7 the only thing between a new release and `current`.** A fault that
+    fails closed takes Codex away or stops every upgrade; one that passes
+    wrongly writes a record for a setup nobody probed. Mitigation: its own
+    tests against a stand-in binary, including "no record on a `HELD` or a
+    `FAIL`", and the gate.
+12. **Upgrades are held more often than "automatic" suggests** (7.4): both
+    releases after 0.172.0 would have been. The cost is a ruling through
+    the gate at about the pace Codex adds features, and under pressure a
+    ruling can turn into waving items through. Mitigation: the reviewer's
+    three steps at each ruling, and "when in doubt, refuse the word", which
+    still lets the upgrade through.
+13. **A correctly signed release can be bad.** The signature says which
+    workflow built it, not that it is safe. Mitigation: seven days, `skip`,
+    the probes; nothing else (6.2).
+14. **An installer that reaches the network on its own schedule.** From step
+    1.7 an apply may fetch a tag list, a bundle, one API answer and an
+    archive, twice a day at most. Everything fetched is either verified or
+    used only to decide to wait (6.2), and a failure of any kind leaves the
+    installed version running.
+15. **macOS is the weaker half** (6.2): no delay, no signing identity tied to
+    the tag, and no version to fall back to unless step 1.8 is built (N18).
+    The cask is an update path outside the launcher.
+16. **Codex can update itself** (7.2, item 3a; 6.2): by default a plain
+    start launches a server whose updater runs OpenAI's installer on a
+    timer. It is held off by a feature key, a settings file, a flag the
+    launcher adds and a refused subcommand, and watched by check 21. All of
+    that is from one reading of the source at one tag, with nothing run,
+    and each name can change in a release the installer follows. Step 1.5
+    confirms each hold on a real binary before the 1.2 and 1.5 PR is relied
+    on.
+17. **Codex ignores configuration keys it does not know** (7.2), with one
+    start-up line that counts them and names none. Every managed setting is
+    one rename away from its default. Mitigation: the
+    three kinds of check in 7.3, check 19, which runs whenever the binary
+    or the configuration changes. If V31 fails this risk is open, and
+    `latest` waits on it.
 
 **Raised with the reviewer, and what is still open**
 
@@ -1790,8 +3643,39 @@ answer is the edit in the last column.
   probe order for `hold` (6.2), the self-test's name, the derivation table of
   3.5, and N9 to N12 as open items. Required: C1 to C10, applied in the
   review pass listed at the top, which the reviewer then passed at ce8a87e
-  with corrections D1 and D2. The final corrections listed at the top are
-  **not reviewed**. N13 to N16 are Cramer's to answer.
+  with corrections D1 and D2. The final corrections listed at the top were
+  reviewed and approved at d9497fc. N9 to N16 have since been decided (8).
+- **Revision 5 was reviewed at b2fb267: APPROVE WITH CHANGES.** Groups A
+  and B are applied (the table at the top); that pass has not been
+  reviewed. The reviewer's conditions on the order of work: step 1.5 once
+  group A is in and N19 is answered; step 1.7 additionally on group B, V30
+  and V31. Its answers to what this revision put to it: the trust model is
+  acceptable with B1 to B3; the narrowing of N17 is acceptable if V31
+  passes; cumulative lists and `surface_sha256` are acceptable with A3 and
+  A4; rulings prepared by agents are acceptable with A2 and A3; the four
+  holds on Codex's own updater and an always-`FAIL` check 21 are right; on
+  macOS failing closed is the safe direction, with the delay protecting
+  Linux only; the `Read`-deny wording of 3.5 is safe as labelled. What it
+  did not verify: anything run (no Codex binary, no `cosign`), my
+  observations of the bundles, the release cadence, the schema counts and
+  the cask, and sections 1 to 5 beyond the changed hunks.
+- What this revision put to the reviewer, kept for the record: the places
+  where it weakens something revision 4 had, each argued where it stands: the
+  per-version hand verification is gone from step 1.7 (6.2); the source
+  reading moves from every version to every ruling (7.4); the version
+  check 14 is withdrawn (7.3); a ruling does not need a commit of Cramer's
+  own (6.2, rule 4); and a new configuration key alone holds nothing (N17).
+  And the places where what I designed differs from the outline Cramer was
+  given: two values, not one, are vouched for by hand (the `cosign` pin and
+  the signer's identity, in one commit); and N17.
+- **The review of step 1.4** is recorded in 7.2 from the findings as they
+  were passed on, not from its text; the reviewer should check that record
+  against what it wrote. It did, and corrected two attributions and its
+  own "silently" (A1). Two things there were mine and not the review's:
+  `--strict-config` on every start, which the reviewer turned down (6.3,
+  item 5), and the fallback of checking the managed file against the
+  release's unsigned schema (7.3, check 19), now the second fallback
+  behind the start-up warning.
 
 - The `pushInsteadOf` conflict (3.4, point 3): accepted, with the URL-parsing,
   owner-matching and host-key conditions now in 3.4.
@@ -1819,12 +3703,12 @@ repo, **P2** phase 2, **P3** phase 3.
 | V8 | Size limit on `developer_instructions` (the orchestrator text is about 14 KiB) | - |
 | V9 | Is the Docker socket reachable from the sandbox? | R |
 | V10 | Is a keyring available on his Linux and WSL machines? | R |
-| V11 | `commit_attribution`: seen only in a search-result summary | - |
+| V11 | `commit_attribution`: seen only in a search-result summary. **Answered:** not a key at 0.172.0 (the review of step 1.4, source; absent from the released schema, observed). Removed from the draft | - |
 | V12 | What a syntax error in a `.rules` file does at startup | R |
 | V13 | Under `codex exec --profile engineer`: a workspace write succeeds, a denied read fails, an outbound connection fails. All three. A fallback is not adopted without review | P2 |
 | V14 | **Critical.** Does an `allow` rule match an absolute-path first token and nothing else (not a different path, not the same verb behind `env`, `sh -c`, or a variable assignment)? Is a chain with one unmatched command kept in the sandbox as a whole? | R |
 | V15 | Does the profile's environment reach every command; what does a command's environment actually contain; can a tool call override the environment? **Are agent commands run with a TTY?** (if they are, "a terminal" alone says nothing about who is calling, which is why 3.4 point 6 also requires no Codex ancestor) | P3 |
-| V16 | The certificate identity and issuer in a real `.sigstore` bundle; does `cosign verify-blob` pass with them pinned, in the old bundle format? | R, and before `latest` mode |
+| V16 | The certificate identity and issuer in a real `.sigstore` bundle; does `cosign verify-blob` pass with them pinned, in the old bundle format? **First half answered in revision 5** (observed, two bundles; 6.2). The second half is V30 | R, and before `latest` mode |
 | V17 | A headless run needing approval: does the action fail and the run continue or exit, with what status? Does it ever hang? | P2 |
 | V18 | Can the lead's file-edit tool write to the briefs directory outside its workspace? | P3 |
 | V19 | Unix sockets from the sandbox: ssh-agent, gpg-agent, the D-Bus session bus and Secret Service, Docker, and on macOS the keychain. Phase 1 already deploys the credential-store setting and runs `solo` and plain `codex`, so this settles keyring or file (3.5) from the start | R |
@@ -1835,9 +3719,26 @@ repo, **P2** phase 2, **P3** phase 3.
 | V24 | The Team ID on the cask's binary, cross-checked against another OpenAI-signed app before it is pinned | R on macOS |
 | V25 | From the environment `crew` builds: does a headless `codex` find the login, does `git push` authenticate with the key file and no agent, does `gh` find its token? | P3 |
 | V26 | What does Codex itself write into `config.toml` in an ordinary session besides `[projects]` (a model choice, notices, tooltip counters)? Whatever it writes changes the launcher's digest, so the next start is refused, and the modify template drops it at the next apply. A table to leave out is a named exclusion in both, through the gate | before the 1.2 and 1.5 PR is relied on |
-| V27 | The daemon, in full (7.2, item 3): whether a plain start attaches to a shared server already running; what makes the TUI return the daemon update action; where the start-up mode and `app-server daemon enable-remote-control` keep their setting; the name of the variable that disables remote control; whether any of it can happen without a subcommand the launcher refuses | step 1.4's gate for the four points; step 1.5 for check 10; R |
+| V27 | The daemon, in full (7.2, item 3): whether a plain start attaches to a shared server already running; what makes the TUI return the daemon update action; where the start-up mode and `app-server daemon enable-remote-control` keep their setting; the name of the variable that disables remote control; whether any of it can happen without a subcommand the launcher refuses. **Answered from the source by step 1.4 and its review** (7.2, item 3a): a plain start does attach, a default start launches a server and an updater, and both are held off by configuration. **Still to run on a binary:** that with the managed files and `--no-daemon` no server starts, none is attached to, and no `packages/app-server-daemon` appears after a session; and whether remote-control state is also in the SQLite database | step 1.5, check 21 and check 10; R |
 | V28 | Does the binary accept a bare `--` as the value of a value-taking flag? If it does, flags after it reach Codex unread by the launcher | step 1.5 |
-| V29 | Does a `[permissions.<p>.filesystem]` key rooted at `~` take effect in 0.172.0? [S1] documents "an absolute path or special token". Can a glob deny be rooted there? Answered from the profile parser at the pinned tag or from a `codex sandbox` run, not from the documentation alone. If `~` is not accepted, the template renders absolute paths from the home directory, the Codex rendering then varies by machine, and the parity test compares after that substitution | step 1.4, before its gate; step 1.5's denied-read probes confirm it |
+| V29 | Does a `[permissions.<p>.filesystem]` key rooted at `~` take effect in 0.172.0? [S1] documents "an absolute path or special token". Can a glob deny be rooted there? Answered from the profile parser at the pinned tag or from a `codex sandbox` run, not from the documentation alone. If `~` is not accepted, the template renders absolute paths from the home directory, the Codex rendering then varies by machine, and the parity test compares after that substitution. **Answered yes from the source by the review of step 1.4:** `~` and `~/...` are accepted, `~user` is not. Nothing was run, so it remains a run probe (V35), and since the keys follow `HOME` the launcher refuses another `HOME` (6.3) | step 1.4, before its gate: answered from source; step 1.5's denied-read probes (V35) confirm it |
+| V30 (rev 5) | With `cosign` 3.1.6 at the pinned hash, on a real Codex archive and its bundle, with exactly the flags of 6.2 and an environment built from nothing: does verification pass? Does it fail when the identity names another tag, when the trigger named is not the one in the certificate (B1), when the archive is changed by one byte, and when `integratedTime` in the bundle is edited? Does it work from an empty `TUF_ROOT`, and what does it fetch to do so? **Does an empty `TUF_ROOT` per run give up rollback protection, and can a pinned `--trusted-root` file replace it** (the review of revision 5), given that v3.1.6 refuses that flag on the old-bundle path by the source? If not: a kept installer-owned `TUF_ROOT`, or pinned key files (6.2). Is `--new-bundle-format` needed, accepted or rejected for this bundle? | step 1.7, before its gate; it is part of what Cramer's vouching commit rests on |
+| V31 (rev 5) | What `codex features list` prints, whether it reflects the managed configuration, and whether it runs without a login or the network. Which command form applies `--strict-config` and exits without starting a session; its exit status on an unknown key, and whether an unknown key under `[features]` counts. **From the reviewer of revision 5, source, not run:** strict mode covers feature and `tui` keys, per layer; `features list` reads the loaded configuration; the forms to try first are `codex --strict-config doctor` and `codex --strict-config archive <an id that does not exist>`. Also to run: whether a profile file is covered, and whether the ignored-key count of the start-up warning can be read without a session, since that is the first fallback | step 1.5: checks 18 and 19 are designed on these and return to design if they come out otherwise; step 1.7 waits on it |
+| V32 (rev 5) | After a bare `--`, does the binary treat a subcommand's name or a flag as the prompt? The launcher has assumed so since 1.2 and nobody has run it (inferred from clap) | step 1.5 |
+| V33 (rev 5) | macOS: does the cask's package run from a copy under `~/.local/share/codex/`, signature intact, with no path back into the Caskroom? | step 1.8, if it is built |
+| V34 (rev 5) | Does an older Codex start, without `--strict-config`, on a `config.toml` that holds a key only a newer version knows: silently, with a warning, or not at all? It decides how carefully a ruling's configuration key has to be timed (7.3, check 19). **It starts, with a warning, by the reviewer's reading of the source** (no struct rejects unknown keys; `ignored_config_warning` adds "Codex is ignoring N unrecognized configuration settings"); not run | step 1.7 |
+| V35 (rev 5, from the review of 1.4) | A path the deny tables name under the home directory is unreadable from an agent command, in each of the three profiles, on Linux and on macOS. This is V29 run on a binary | step 1.5, check 22; R |
+| V36 (rev 5, from the review of 1.4) | Under `envious-write`: does `mv .env x && cat x` print the file? Pattern entries are deny-read only, so a rename may open it (the review's inference). Also says whether the Linux `**` denies are a scan made once before the command starts | step 1.5, check 22; R. A yes returns to design |
+| V37 (rev 5, from the review of 1.4) | `env` inside an agent command, with a sentinel exported from the login profile files: is the sentinel there, and is anything there that `include_only` does not name? Run with `allow_login_shell` at its default and at `false` | step 1.5, check 22; R; the evidence for N21 |
+| V38 (rev 5, from the review of 1.4) | With the home directory as the workspace: do the `read` extras of `envious-write` stay unwritable under the `:workspace` base? And are `TMPDIR` and `/tmp` writable, as the source says | step 1.5, check 22; R |
+| V39 (rev 5; only if N19 is yes) | For a flag that takes a varying number of values (`--image`, `num_args = 1..`): does the attached form `--image=a.png` take that one value and leave the next token alone? Until yes, the allowlist does not list such a flag | step 1.5, before `--image` joins the table |
+
+Also unconfirmed, from the review of step 1.4, which could not confirm
+them: whether remote-control state is kept in Codex's SQLite database as
+well as in the daemon's settings file; and whether on Linux a `**` deny is
+resolved by one scan before a command starts (V36 tests what would follow).
+And what `features.daemon_updates`, new in 0.173.0 and on by default, does:
+nobody has read it.
 
 Also unconfirmed: whether custom prompts still exist (the design uses a skill);
 the full `tui.status_line` id list; whether `/etc/codex/requirements.toml` is
@@ -1874,14 +3775,15 @@ approvals_reviewer  = "user"
 default_permissions = "envious-read"     # "envious-lead" from step 3.2
 model_reasoning_effort = "medium"
 project_doc_fallback_filenames = ["CLAUDE.md"]
-commit_attribution  = ""
+# commit_attribution is gone from this draft: it is not a key at 0.172.0 (7.2).
 web_search          = "disabled"
 cli_auth_credentials_store = "keyring"   # rendered "file" where no keyring; never "auto"
-check_for_update_on_startup = false      # confirm the name against the pinned version (7.2)
+check_for_update_on_startup = false      # only the start-up prompt; see daemon_auto_start
+# allow_login_shell = false              # N21: open; not in the 1.4 files as read
 # developer_instructions = """<the orchestrator text, Codex variant (step 3.2)>"""
 # Absent on purpose, and the config test says so (7.2): notify, mcp_servers,
 # model_provider(s), oss_provider, openai_base_url, chatgpt_base_url, an [otel] exporter,
-# [hooks], [plugins], [marketplaces]. The daemon's setting is not settled (7.2).
+# [hooks], [plugins], [marketplaces].
 
 [history]
 persistence = "none"
@@ -1889,7 +3791,9 @@ persistence = "none"
 [features]
 memories = false
 hooks    = false
-remote_plugin = false                    # if the pinned version has it (7.2)
+remote_plugin = false
+daemon_auto_start = false                # on by default; with it on, a plain start
+                                         # launches a server that updates Codex itself (7.2)
 
 [analytics]
 enabled = false
@@ -1898,9 +3802,11 @@ enabled = false
 enabled = false
 
 # Intended result: a command sees the names in include_only and nothing else.
-# Key names and layering to be confirmed (V15); the test asserts the result.
+# inherit was "core" in this draft until step 1.4: "core" keeps eleven names
+# before include_only is read, so most of the list below could never pass (7.2).
+# What a command actually sees is still a run probe (V15, V37).
 [shell_environment_policy]
-inherit = "core"
+inherit = "all"
 ignore_default_excludes = false          # keep Codex's *KEY*, *SECRET*, *TOKEN*
 include_only = ["HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_*",
   "TERM", "TMPDIR", "TZ", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
@@ -1926,9 +3832,9 @@ enabled = false
 [permissions.envious-read.filesystem]
 # rendered from .chezmoidata/agent-secrets.yaml, identical in all three profiles
 # and written out in each: no deny is left to `extends` (see below).
-# Keys rooted at ~ are unverified (V29): the config reference documents "an
-# absolute path or special token". If ~ is not accepted, the template renders
-# absolute paths from the home directory instead.
+# Keys rooted at ~ are accepted at 0.172.0 by the 1.4 review's reading of the
+# source ("~" and "~/...", not "~user"); not yet run on a binary (V29). They
+# follow HOME, so the launcher has to hold HOME to the account's home (6.3).
 "~/.ssh" = "deny"
 "~/.gnupg" = "deny"
 "~/.aws" = "deny"
@@ -1968,6 +3874,10 @@ extends = ":workspace"
 # "~/.config/crew" = "read"
 # "~/.local/bin" = "read"
 # "~/.local/state/codex-launch" = "read"
+# "~/.local/share/codex" = "read"     # A5: the installs and the `current` link.
+#                                       Not in the 1.4 files as read at 29e5d15.
+#                                       A follow-up branch through the gate, on
+#                                       main no later than the 1.2/1.5 merge.
 ```
 
 **`extends` and the deny tables, for step 1.4 to follow.** Each of the three
@@ -1985,7 +3895,13 @@ run under each profile.
 assumption.** The engineer on step 1.3 could not establish from the config
 reference that a filesystem key may start with `~`; it documents "an absolute
 path or special token" [S1]. Every `"~/..."` key in this draft depends on the
-answer.
+answer. **Answered yes from the source by the review of step 1.4** (7.2); it
+stays a run probe until a denied home path has been shown unreadable on a
+binary, in each profile and on each system (V29, V35).
+
+The file step 1.4 built is `.chezmoitemplates/codex/config.toml` on
+`agent/craft-engineer/codex-managed-config`; where it and this draft differ,
+the built file is the one that was reviewed.
 
 A role profile, `~/.codex/engineer.config.toml`:
 
@@ -2024,15 +3940,47 @@ packages:
     sha256:          { amd64: "<digest>", arm64: "<digest>" }   # chezmoi's arch names
     verified_sha256: { amd64: "", arm64: "" }   # Cramer's own commit only (6.2)
     signing:
-      issuer: ""               # filled after V16, by Cramer's own commit; nothing reads these yet
+      issuer: ""               # filled by Cramer's own commit; nothing reads these until step 1.7
       identity: ""
     # to add: macos_team_id (step 1.5 adds the key empty; V24 fills it, his
-    # own commit); min_age_days (with latest mode)
+    # own commit)
   cosign:
     version: "<vX.Y.Z>"
     sha256:          { amd64: "<digest>", arm64: "<digest>" }
     verified_sha256: { amd64: "", arm64: "" }
 ```
+
+The shape from step 1.7 (revision 5). `sha256` and `verified_sha256` under
+`codex` are gone; the comment in the real file is rewritten to say how
+Cramer vouches for `cosign` and the signer (6.2):
+
+```yaml
+# Shape only. No values here are real.
+packages:
+  codex:
+    mode: latest               # or hold: install exactly `version`
+    version: "<x.y.z>"         # the baseline: installed first on a new machine;
+                               # nothing older is ever installed
+    min_age_days: 7            # counted from the signing time in the verified bundle
+    check_interval_hours: 12   # how often an apply may look for a new release
+    skip: []                   # versions never to run, e.g. ["<x.y.z>"]; naming the
+                               # installed one moves back to a kept install (6.2)
+    signing:                   # Cramer's own commit only (6.2, rule 2)
+      issuer: ""               # the OIDC issuer the certificate must carry
+      identity: ""             # the workflow URL at the tag, with {version} where the version goes
+      repository: ""           # <owner>/<repo> the workflow must belong to
+      trigger: ""              # the event that must have started the run (B1)
+    macos_team_id: ""          # Cramer's own commit only (V24)
+  cosign:
+    version: "<vX.Y.Z>"
+    sha256:          { amd64: "<digest>", arm64: "<digest>" }
+    verified_sha256: { amd64: "", arm64: "" }   # Cramer's own commit only: the
+                                                # one hand check that remains
+```
+
+An empty `signing` value or an empty `cosign.verified_sha256` refuses every
+install, in both modes. An identity without `{version}` is refused too: it
+would accept one tag's signature for every version.
 
 ### B. Rules (`private_dot_codex/rules/envious.rules.tmpl`)
 
@@ -2198,7 +4146,7 @@ release, not 0.172.0. Facts about step 1.2 are from
 - [S18] CLI overview: https://learn.chatgpt.com/docs/codex/cli
 - [S19] Repository README: https://github.com/openai/codex/blob/main/README.md
 - [S20] Latest release, 0.174.0: https://github.com/openai/codex/releases/latest
-- [S21] Homebrew cask: https://formulae.brew.sh/cask/codex
+- [S21] Homebrew cask: https://formulae.brew.sh/cask/codex ; read again on 2026-12-06 as https://formulae.brew.sh/api/cask/codex.json (version, URL, digest, what it links)
 - [S22] Issue 12862, `--worktree` (search-result summary only): https://github.com/openai/codex/issues/12862
 - [S23] chezmoi modify templates: https://www.chezmoi.io/user-guide/manage-different-types-of-file/
 - [S24] Non-interactive mode: https://learn.chatgpt.com/docs/non-interactive-mode
@@ -2206,3 +4154,14 @@ release, not 0.172.0. Facts about step 1.2 are from
 - [S26] Linux signing action: https://github.com/openai/codex/blob/main/.github/actions/linux-code-sign/action.yml
 - [S27] Releases API (asset digests, `.sigstore` assets): https://api.github.com/repos/openai/codex/releases/latest
 - [S28] Release workflow (tag trigger, what is signed; first 1,000 of 2,245 lines read): https://github.com/openai/codex/blob/main/.github/workflows/rust-release.yml
+
+Added in revision 5, all fetched on 2026-12-06. [S26] was fetched again that
+day, verbatim, at `rust-v0.174.0` and at `main`: the two are identical.
+
+- [S29] Claude Code permissions (what a `Read` deny reaches): https://code.claude.com/docs/en/permissions
+- [S30] GitHub REST API rate limits: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+- [S31] cosign v3.1.6, documentation and source, verbatim, under https://raw.githubusercontent.com/sigstore/cosign/v3.1.6/ : `doc/cosign_verify-blob.md`, `cmd/cosign/cli/verify/verify_blob.go`, `pkg/cosign/verify.go`, `pkg/cosign/env/env.go`
+- [S32] The `openai/codex` release list as served without a token: https://api.github.com/repos/openai/codex/releases?per_page=30 , https://api.github.com/repos/openai/codex/releases/latest , https://api.github.com/repos/openai/codex/releases/tags/rust-v0.172.0 (and the same for 0.169.0 to 0.174.0), with their rate-limit headers; and the tag list from `git ls-remote --refs --tags https://github.com/openai/codex.git`
+- [S33] Two signature bundles: `codex-package-x86_64-unknown-linux-musl.tar.gz.sigstore` under https://github.com/openai/codex/releases/download/rust-v0.172.0/ and https://github.com/openai/codex/releases/download/rust-v0.174.0/ . Fields printed with `openssl` and Python; nothing verified
+- [S34] The cosign v3.1.6 release record (asset names, sizes, digests): https://api.github.com/repos/sigstore/cosign/releases/tags/v3.1.6
+- [S35] Codex source, verbatim, under https://raw.githubusercontent.com/openai/codex/<tag>/codex-rs/ at `rust-v0.172.0`, `rust-v0.173.0` and `rust-v0.174.0`: the files listed in 7.4. And `config-schema.json`, a release asset of 0.171.0 to 0.174.0, which is not signed
