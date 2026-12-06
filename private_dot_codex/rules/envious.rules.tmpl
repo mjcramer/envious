@@ -1,0 +1,79 @@
+{{- /* Deploys to ~/.codex/rules/envious.rules: Codex's command rules (Starlark; the
+       prefix_rule() of codex-rs/execpolicy at tag rust-v0.172.0).
+
+       Phase 1 of docs/codex-config-design.md: NO `allow` RULE AT ALL. An allowed command
+       runs outside the sandbox, so the only ones there will ever be are `crew` verbs
+       (phases 2 and 3), each named by the rendered absolute path of ~/.claude/bin/crew,
+       which is why this is a template although nothing renders yet.
+       tests/codex-config-test.py refuses any other allow, and checks every `match` and
+       `not_match` example the way Codex does when it loads the file: a wrong example
+       there is a load error. */ -}}
+# Managed by chezmoi (the envious repo): private_dot_codex/rules/envious.rules.tmpl.
+#
+# A speed bump that routes commands, not a boundary: the sandbox is the boundary. A
+# command no rule matches still runs inside the sandbox, with no network and a
+# read-only .git, and has to ask before it can leave. There is no `allow` here.
+
+# never
+prefix_rule(pattern = ["git", "push"], decision = "forbidden",
+    justification = "Pushing is Cramer's. Hand over the branch instead.",
+    match = ["git push", "git push origin main", "git push --force"])
+prefix_rule(pattern = ["gh", "pr", ["merge", "create"]], decision = "forbidden",
+    justification = "Merging a pull request is Cramer's alone, and so is opening one.",
+    match = ["gh pr merge 12 --squash", "gh pr create --fill"], not_match = ["gh pr view 12"])
+prefix_rule(pattern = ["gh", "auth", "token"], decision = "forbidden",
+    justification = "Tokens are not read.", match = ["gh auth token"])
+prefix_rule(pattern = ["gh", "auth", "status", ["-t", "--show-token"]], decision = "forbidden",
+    justification = "Tokens are not read.", match = ["gh auth status -t"],
+    not_match = ["gh auth status"])
+prefix_rule(pattern = ["gh", "alias"], decision = "forbidden",
+    justification = "No gh aliases.", match = ["gh alias set x y"])
+prefix_rule(pattern = ["git", "branch", "-D"], decision = "forbidden",
+    justification = "Agent branches are never deleted.", match = ["git branch -D x"])
+prefix_rule(pattern = ["git", "worktree", "remove"], decision = "forbidden",
+    justification = "Agent workspaces are never deleted.",
+    match = ["git worktree remove --force ../x"])
+prefix_rule(pattern = ["git", "remote", ["add", "remove", "rm", "rename", "set-url", "set-head", "set-branches"]],
+    decision = "forbidden", justification = "Remotes are not changed.",
+    match = ["git remote set-url origin x"], not_match = ["git remote -v"])
+prefix_rule(pattern = ["git", "merge", ["--ff-only", "--squash"]], decision = "forbidden",
+    justification = "Merges are --no-ff, and integrating is not an agent's in this phase.",
+    match = ["git merge --squash x"])
+prefix_rule(pattern = ["git", "config", ["--global", "--system"]], decision = "forbidden",
+    justification = "Global git config is host configuration: ask.",
+    match = ["git config --global user.name x"])
+prefix_rule(pattern = ["terraform", "destroy"], decision = "forbidden",
+    justification = "Never. Hard rules.", match = ["terraform destroy -auto-approve"])
+prefix_rule(pattern = ["tofu", "destroy"], decision = "forbidden",
+    justification = "Never. Hard rules.", match = ["tofu destroy"])
+prefix_rule(pattern = ["helm", "uninstall"], decision = "forbidden",
+    justification = "Never. Hard rules.", match = ["helm uninstall x"])
+prefix_rule(pattern = ["kubectl", "delete", ["namespace", "namespaces", "ns"]], decision = "forbidden",
+    justification = "Never. Hard rules.", match = ["kubectl delete ns x"])
+
+# ask, even if the network is ever opened
+prefix_rule(pattern = ["git", ["fetch", "pull"]], decision = "prompt",
+    justification = "A raw fetch can name a command or a URL.",
+    match = ["git fetch --upload-pack=x origin", "git pull"])
+prefix_rule(pattern = ["terraform", "apply"], decision = "prompt",
+    justification = "Applying is Cramer's: give the command and the rollback.",
+    match = ["terraform apply"])
+prefix_rule(pattern = ["tofu", "apply"], decision = "prompt",
+    justification = "Applying is Cramer's: give the command and the rollback.",
+    match = ["tofu apply"])
+prefix_rule(pattern = ["helm", ["install", "upgrade"]], decision = "prompt",
+    justification = "Applying is Cramer's.", match = ["helm upgrade x y"])
+prefix_rule(pattern = ["kubectl", ["apply", "patch"]], decision = "prompt",
+    justification = "Applying is Cramer's.", match = ["kubectl apply -f x.yaml"])
+prefix_rule(pattern = ["kubectl", "rollout", ["pause", "restart", "resume", "undo"]], decision = "prompt",
+    justification = "Applying is Cramer's.", match = ["kubectl rollout undo deploy/x"])
+prefix_rule(pattern = ["ssh"], decision = "prompt",
+    justification = "Remote access always asks.", match = ["ssh host"])
+prefix_rule(pattern = ["sudo"], decision = "prompt",
+    justification = "Privilege always asks.", match = ["sudo ls"])
+prefix_rule(pattern = ["git", "reset", "--hard"], decision = "prompt",
+    justification = "Discards work.", match = ["git reset --hard HEAD~1"])
+prefix_rule(pattern = ["gh", "pr", "review"], decision = "prompt",
+    justification = "Approving a pull request is a decision.", match = ["gh pr review 12 --approve"])
+prefix_rule(pattern = ["gh", "api"], decision = "prompt",
+    justification = "A prefix cannot tell a read from a merge.", match = ["gh api repos/o/r/pulls"])
