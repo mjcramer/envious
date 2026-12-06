@@ -906,7 +906,7 @@ Claude hook path is unchanged.
 |---|---|---|
 | `~/.local/state/crew/briefs/<repo>/` | Briefs the lead writes | the lead's sandbox only |
 | `~/.local/state/codex-launch/` | Probe passes (`probes/`) and the binary-hash cache, both built; checks that held or failed (`held/`, step 1.5); the installer's own state (`install.json`, step 1.7); session records from step 2.1 (6.3) | the launcher, the checker and the installer; no sandbox |
-| `~/.local/share/codex/` (Linux) | Each install in `<version>-<sha12>/`, the `current` link, and from step 1.7 the pinned `cosign` in `tools/` | the installer only; no sandbox |
+| `~/.local/share/codex/` (Linux) | Each install in `<version>-<sha12>/`, the `current` link, and from step 1.7 the pinned `cosign` in `tools/` | the installer only; no sandbox. **"No sandbox" was not true as step 1.4 built it** (review of revision 5, A5): this path was missing from the `read` extras of `envious-write`, so with the home directory as the workspace a sandboxed `solo` could write here. `current` is a link; repointing it to a kept older install that still has a probe record would start that version with no installer, no check and no message (the reviewer's reading, inferred). The path joins the extras (appendix A); V38 runs it |
 | `<main>/.git/crew/runs/<run>/` | Brief copy, report, status, pid record | `crew` only: `.git` is read-only in every sandbox |
 | `<main>/.git/crew/gate/<sha>.json` | Verdicts | `crew` only |
 | `<main>/.git/crew/pushes.json` | What `crew` pushed, where, for which task | `crew` only |
@@ -2583,8 +2583,10 @@ findings behind them are in 7.2; none has been run on a binary.
       N21.
     - With the home directory as the workspace, under the `:workspace`
       base, the `read` extras of `envious-write` (`~/.claude`, `~/.codex`,
-      `~/.config/crew`, `~/.local/bin`, `~/.local/state/codex-launch`) are
-      not writable (V38).
+      `~/.config/crew`, `~/.local/bin`, `~/.local/state/codex-launch`, and
+      `~/.local/share/codex` once A5 has added it) are not writable (V38).
+      The probe tries the one that matters most by name: repointing
+      `~/.local/share/codex/current`.
     - And, since `:workspace` makes them writable, a write to `TMPDIR` and
       to `/tmp` succeeds and one beside them does not; the probe states
       this so that the profile's real write set is on record.
@@ -3166,6 +3168,8 @@ extends = ":workspace"
 # "~/.config/crew" = "read"
 # "~/.local/bin" = "read"
 # "~/.local/state/codex-launch" = "read"
+# "~/.local/share/codex" = "read"     # A5: the installs and the `current` link.
+#                                       Not in the 1.4 files as read at 29e5d15.
 ```
 
 **`extends` and the deny tables, for step 1.4 to follow.** Each of the three
