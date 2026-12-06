@@ -64,7 +64,11 @@ The contract, as properties:
              data differs, and it checks the deployed deny list against the
              floor: a machine's own chezmoi config can replace the list where
              this suite, which renders from the source alone, cannot see it
-  codex      the same two directions for Codex's permission profiles: every
+  deployed   that check in the self-test does what "wired" takes on trust:
+             lifted out of the script and run on made-up settings, it passes
+             the floor, and the floor with more on top, and fails a list that
+             is one entry short and a permissions.deny that is not a list
+  codex     the same two directions for Codex's permission profiles: every
              entry for Codex is a "deny" in each profile, home paths in its
              filesystem table and globs under ":workspace_roots", and no
              other deny is there. Skipped, by name, while private_dot_codex/
@@ -73,9 +77,9 @@ The contract, as properties:
   bites      each check above fails on a source tree tampered with in the way
              it exists to catch
 
-Without chezmoi on PATH only "plain" and "wired" run; the rest is skipped with
-a notice, since the list is read through chezmoi (the tests are stdlib-only
-and Python has no YAML parser of its own).
+Without chezmoi on PATH only "plain", "wired", "deployed" and "sole" run; the
+rest is skipped with a notice, since the list is read through chezmoi (the
+tests are stdlib-only and Python has no YAML parser of its own).
 
 The floor is regenerated, after a deliberate change to the denies, with
 
@@ -205,9 +209,12 @@ def stderr_of(p):
 
 
 def stage(mutate):
-    """A copy of the list, the partial and the template, changed by `mutate(root)`."""
+    """A copy of the list, the partial, the template and the self-test, changed by `mutate(root)`.
+
+    The self-test is there to be read, not rendered: what it includes is not copied.
+    """
     root = tempfile.mkdtemp(prefix="source-", dir=TMP)
-    for rel in (DATA, PARTIAL, TEMPLATE):
+    for rel in (DATA, PARTIAL, TEMPLATE, SELFTEST):
         os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
         shutil.copy(os.path.join(REPO, rel), os.path.join(root, rel))
     mutate(root)
@@ -517,6 +524,38 @@ def wired_problems(source):
     return problems
 
 
+def deployed_problems(source):
+    """The self-test's deny check, run on made-up deployed settings. Static: no render.
+
+    The check is the Python the script feeds "$DENY_FLOOR" to. It is run here as
+    the script runs it, on a settings file and the floor, without the rest of
+    the self-test, which needs a deployed ~/.claude.
+    """
+    check = re.search(r'"\$DENY_FLOOR" <<\'PY\'\n(.*?)\nPY\n', read_text(os.path.join(source, SELFTEST)), re.S)
+    if not check:
+        return ['%s has no check fed "$DENY_FLOOR" to lift out and run' % SELFTEST]
+    with open(FLOOR, encoding="utf-8") as fh:
+        floor = json.load(fh)
+    rooted = next(d for d in floor if d.startswith("Read(//**/"))
+    problems = []
+    for what, deny, sound in (
+            ("the floor", floor, True),
+            ("the floor and a deny of the machine's own", floor + ["Read(~/.x)"], True),
+            ("a list without %s" % rooted, [d for d in floor if d != rooted], False),
+            ("an empty list", [], False),
+            ("one string holding every rule", " ".join(floor), False),
+            ("an object keyed by the rules", dict.fromkeys(floor, True), False)):
+        settings = os.path.join(TMP, "deployed-settings.json")
+        with open(settings, "w", encoding="utf-8") as fh:
+            json.dump({"permissions": {"deny": deny}}, fh)
+        p = subprocess.run([sys.executable, "-", settings, json.dumps(floor)], check=False,
+                           capture_output=True, input=check.group(1).encode("utf-8"))
+        if (p.returncode == 0) != sound:
+            problems.append("the self-test %s %s as the deployed permissions.deny"
+                            % ("fails" if sound else "passes", what))
+    return problems
+
+
 # --------------------------------------------------------------------- codex
 
 def codex_denies(profiles, name, seen=()):
@@ -644,6 +683,8 @@ def static_suite():
     report("plain     the settings template and the partial use only what is listed", plain_problems(REPO))
     report("wired     the self-test hashes the list, the partial and the template, and holds the floor",
            wired_problems(REPO))
+    report("deployed  the self-test's deny check passes the floor and fails less than it, or a non-list",
+           deployed_problems(REPO))
     report("sole      agent_secrets is defined in %s and nowhere else" % DATA, sole_problems(REPO))
     if os.path.exists(os.path.join(REPO, "dot_claude", "settings.json")):
         bad("dot_claude/settings.json is back beside the template: two sources for one target")
@@ -788,10 +829,16 @@ def bites_suite():
         ("a partial reading PATH",
          rewrite(PARTIAL, lambda t: t + '{{- if lookPath "no-such-tool" }},{{ end -}}\n'),
          [plain_problems]),
+        ("a self-test that takes a deny of any type",
+         rewrite(SELFTEST, lambda t: t.replace("if not isinstance(deny, list):", "if False:", 1)),
+         [deployed_problems]),
+        ("a self-test that never finds a deny missing",
+         rewrite(SELFTEST, lambda t: t.replace("if d not in deny]", "if d not in deny and False]", 1)),
+         [deployed_problems]),
     ]
     every = [shaped_problems, valid_problems, derived_problems, only_problems, rooted_problems,
              floor_problems, guards_problems, keeps_problems, portable_problems, plain_problems,
-             sole_problems, refuses_problems]
+             sole_problems, refuses_problems, deployed_problems]
     untouched = stage(lambda root: None)
     report("bites     an untouched copy of the sources fares as the sources do",
            ["%s tells the copy from the sources" % check.__name__
