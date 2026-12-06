@@ -1379,12 +1379,15 @@ in revision 5):
    not reviewed. No agent copies `sha256` into `verified_sha256`.
 3. **More gate triggers in this repo:** any change to
    `.chezmoidata/agent-secrets.yaml`, which decides what both tools may read;
-   to `.chezmoitemplates/agent-secrets/claude-read-denies`, which turns that
-   list into Claude's denies; to
+   to anything under `.chezmoitemplates/agent-secrets/`, which holds the two
+   partials that turn that list into denies (`claude-read-denies` for
+   Claude, `codex-deny-tables` for the Codex profiles); to
    `tests/golden/claude/settings-deny-floor.json`, the floor the rendered
    deny list is held to; and to the lines of `AGENTS.md` that state these
-   rules. A change to the partial or to the floor can take a deny away with
-   the list untouched, which is why they are named beside it. The three
+   rules. A change to a partial or to the floor can take a deny away with
+   the list untouched, which is why the directory is named whole and not
+   file by file (review of revision 5, A2: the first list left
+   `codex-deny-tables` out). The
    secrets triggers are in force now that step 1.3 is on `main`; their lines
    in `AGENTS.md` are not written until step 1.5, and in between the
    orchestrator applies them by hand.
@@ -1399,11 +1402,19 @@ in revision 5):
    `dot_local/bin/readonly_executable_codex-selftest.tmpl`,
    `.chezmoiscripts/run_after_install-codex.py.tmpl`,
    `.chezmoiscripts/run_after_selftest-codex.py.tmpl`): together they decide
-   which binary runs and what it is started with. So are the files that
-   keep Codex's own updater and its daemon off, since a change there opens
-   a second way for a binary to arrive (7.2, item 3a):
-   `.chezmoitemplates/codex/config.toml` and
-   `private_dot_codex/app-server-daemon/settings.json`.
+   which binary runs and what it is started with. **So is everything under
+   `private_dot_codex/` and under `.chezmoitemplates/codex/`, named as
+   directories** (review of revision 5, A2). Each file there can remove a
+   deny, add an `allow`, or open a second way for a binary to arrive:
+   `modify_private_config.toml` decides what survives in `config.toml`;
+   `solo.config.toml.tmpl` picks a permission profile; `rules/envious.rules.tmpl`
+   is where an `allow` rule would be written; `.chezmoitemplates/codex/config.toml`
+   and `app-server-daemon/settings.json` keep Codex's own updater and its
+   daemon off (7.2, item 3a). A file added to either directory later is a
+   trigger without anyone remembering to list it. **Wherever the launcher's
+   lists live is a trigger too**: they are constants in the launcher today,
+   and if they move to a data file (6.4), that file, and the floor file of
+   rule 6, carry the same rule from the commit that moves them.
 
 Nothing enforces these rules mechanically today:
 `tests/codex-install-test.py` checks only that `verified_sha256` is empty or
@@ -1846,11 +1857,13 @@ an IDE's.
 (the checker and the launcher changes it brings), 1.7 (`latest` mode), 1.8 if
 it is built, 2.1 (`crew` privileged core) and 3.5 (the push path) each go
 through the gate as code. So does **any change to `packages.codex`,
-`packages.cosign`, `.chezmoidata/agent-secrets.yaml`,
-`.chezmoitemplates/agent-secrets/claude-read-denies` or
-`tests/golden/claude/settings-deny-floor.json`**, every ruling (7.4), and any
-change to the launcher, the checker, the installer, the managed Codex
-configuration or the daemon's settings file (6.2, rule 5). The trust anchor
+`packages.cosign`, `.chezmoidata/agent-secrets.yaml`, anything under
+`.chezmoitemplates/agent-secrets/`, `.chezmoitemplates/codex/` or
+`private_dot_codex/`, `tests/golden/claude/settings-deny-floor.json` or
+the launcher's floor file (6.2, rule 6)**, every ruling (7.4), and any
+change to the launcher, the checker, the installer, or the file the
+launcher's lists live in if they move out of it (6.2, rules 3 and 5). The
+trust anchor
 (`packages.cosign.verified_sha256`, `packages.codex.signing.*`,
 `macos_team_id`, and `packages.codex.verified_sha256` while it exists) is
 filled only by a commit of Cramer's own (6.2). Step 1.2 is built and tested
