@@ -1000,7 +1000,10 @@ the review of this revision, C9):
    not reviewed. No agent copies `sha256` into `verified_sha256`.
 3. **Two more gate triggers in this repo:** any change to
    `.chezmoidata/agent-secrets.yaml`, which decides what both tools may read,
-   and any change to the lines of `AGENTS.md` that state these rules.
+   and any change to the lines of `AGENTS.md` that state these rules. The
+   `agent-secrets.yaml` trigger starts when step 1.3 lands, and its line in
+   `AGENTS.md` is not written until step 1.5: in between, the orchestrator
+   applies it by hand.
 
 Nothing enforces these rules mechanically today:
 `tests/codex-install-test.py` checks only that `verified_sha256` is empty or
@@ -1474,8 +1477,13 @@ moves to `make codex-selftest`. It is never skipped (review). `~/.codex` is
    seeded with the eight of 6.3.** Each of them goes to `REFUSED_SUBCOMMANDS`
    or `UNJUDGED_SUBCOMMANDS` and leaves only by a ruling at the 1.5 gate
    (N15). The self-test `FAIL`s on a subcommand help shows that is in none of
-   the three sets. Refusing more words by position costs the usual false
-   positive: a one-word prompt such as `delete` has to go after `--`.
+   the three sets. It compares one level down too: the verbs under each
+   allowed subcommand (`login status`, `sandbox uninstall`,
+   `plugin marketplace`) against what was ruled, and an unruled verb fails
+   (review, recommended). `help` and `execpolicy` are provisional members of
+   `KNOWN_SUBCOMMANDS` until the 1.5 gate has read `execpolicy`'s arguments.
+   Refusing more words by position costs the usual false positive: a
+   one-word prompt such as `delete` has to go after `--`.
 3. **Abbreviations and aliases (C10).** Probe that the binary rejects an
    abbreviated long flag (`--dangerously-bypass`) and an abbreviated
    subcommand. Aliases come in two kinds. `e` and `a` are the only visible
@@ -1579,7 +1587,7 @@ version bump.**
 
 | Not verified | Why it matters |
 |---|---|
-| `cli/src/main.rs` beyond its first 100,000 characters | An unread subcommand or flag |
+| `cli/src/main.rs` beyond its first 100,000 characters, verbatim | An unread subcommand or flag. The second half has been read in summary only: dispatch code and tests, no argument definitions seen (source) |
 | `codex_tui`: the daemon attach, what triggers the update action, the name of `check_for_update_on_startup` | An unattended update, or a session attached to a server nobody checked. Step 1.4 closes this one, not 1.5 (7.2) |
 | The argument structs of every subcommand but `exec` | A flag of `review`, `resume`, `mcp` and the rest that nobody judged |
 | `agents`, `app`, `archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts`, `migrate-nfs-db` (C5) | They exist at the tag (source) and pass the launcher today (ran, six of the eight). The rulings in N15 are provisional until the 1.5 gate has them checked in the source; the argument structs of `app` and `migrate-*` are unread |
@@ -1602,10 +1610,12 @@ Limits of the reviews themselves, not of Codex:
 
 **Source read so far** for 0.172.0 (tag `rust-v0.172.0`, under `codex-rs/`),
 all of it through a summarising fetch: `utils/cli/src/shared_options.rs`,
-`tui/src/cli.rs`, `exec/src/cli.rs`, `mcp_cmd.rs`, the plugin verbs, and the
-first 100,000 characters of `cli/src/main.rs`, by the reviewer, twice. The
-launcher's comments also cite `plugin_cmd.rs` and `marketplace_cmd.rs`. The
-self-test records the list in the probe record.
+`tui/src/cli.rs`, `exec/src/cli.rs`, `mcp_cmd.rs`, `plugin_cmd.rs`,
+`approval_mode_cli_arg.rs`, and `cli/src/main.rs`: its first 100,000
+characters twice, and its second half once, summarised as dispatch code and
+tests with no argument definitions seen (source). All by the reviewer. The
+launcher's comments also cite `marketplace_cmd.rs`, which no reviewer has
+read. The self-test records the list in the probe record.
 
 **A version bump** is a change to `packages.codex.version` or its hashes, or
 on macOS a new cask version (N11). It takes, in order:
