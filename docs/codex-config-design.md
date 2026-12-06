@@ -427,22 +427,26 @@ profiles render their `deny` tables from it. The paths, grouped:
 
 **Parity, both directions** (`tests/agent-secrets-test.py`): every entry tagged
 for a tool appears in that tool's rendered config, and every secret-path deny in
-either tool's config comes from the list. Two things are not as the review
-phrased them; the reviewer accepted both:
+either tool's config comes from the list. On the Claude side there is also a
+floor: `tests/golden/claude/settings-deny-floor.json` is **the whole shipped
+deny list, and the test requires equality**, so no deny of any kind is added
+or dropped without the golden file changing in the same commit. Two things
+are not as the review of revision 2 phrased them:
 
 - **The list cannot be identical for both tools.** Claude agents are told to
   read their own transcripts under `~/.claude/projects` after a context
   compaction; denying that path to Claude breaks its recovery. So entries carry
   a `tools:` tag, and `~/.claude/projects` is Codex-only. Everything else
   defaults to both.
-- **`dot_claude/settings.json` stays a hand-edited file**, and the test, not a
-  template, ties it to the list. Templating a JSON array in the middle of the
-  file Cramer edits most, and which agents are denied from editing, is a larger
-  change than this design needs. The alternative (render the `Read(...)` denies
-  from the YAML) is available and is one step, if the reviewer prefers it.
-  Either way, adding the new paths to the Claude side takes its `Read(...)`
-  deny list from 15 entries to about 55 and is a permissions change that goes
-  through the gate (step 1.3).
+- **`settings.json` is a template that renders the `Read(...)` denies from the
+  list.** Revision 3 kept it a hand-edited file tied to the list by a test and
+  named rendering as the alternative; step 1.3 took the alternative. The file
+  is `dot_claude/settings.json.tmpl`, and the denies come through the partial
+  `.chezmoitemplates/agent-secrets/claude-read-denies`. The Claude `Read(...)`
+  deny list goes from 15 entries to 59, a permissions change that goes through
+  the gate with step 1.3. **All entries, the macOS ones included, render on
+  every OS**: the partial is given the list and nothing else, so its output
+  does not vary by machine.
 
 **From one entry to each tool's spelling (new in revision 4, for step 1.3).**
 The two tools spell a deny differently, so the list says what each entry
@@ -459,15 +463,34 @@ becomes and the test derives the expected strings the same way:
 derive from a path (`Read(./.env)`, `Read(**/.ssh/**)`, the three `//**/`
 mise forms). The second direction of the test accepts a `Read(...)` deny only
 when it derives from an entry or is listed in one. `tools:` narrows an entry to
-one tool, as above. Whether Claude's matcher treats `Read(~/.ssh/**)` as
-covering the directory itself is for step 1.3 to confirm against the entries
-that work today; if it does not, the derivation adds the bare path too.
-The test accepts a `claude:` value only in the shape `Read(...)`, so the field
-cannot carry any other kind of permission entry (review, recommended). Step
-1.3 also checks whether a Codex glob deny can be rooted at `~`: the globs
-apply under `:workspace_roots` only, so today a `.env` outside a workspace is
-readable. If it can, adding it changes the profiles and goes to the 1.4 gate
+one tool, as above. The test accepts a `claude:` value only in the shape
+`Read(...)`, so the field cannot carry any other kind of permission entry
 (review, recommended).
+
+**What Claude's matcher does with these, by evidence (from step 1.3):**
+
+- A deny ending in `/**` covers the directory itself in Claude Code 2.1.337
+  (code read, not probed), so the derivation does not add the bare path.
+- Paths with spaces, which the macOS `Application Support` entries have, are
+  unprobed.
+- Both are probes to repeat on a Claude Code version bump.
+- A `Read` deny also blocks Edit and Write on the path, and reaches `cat`,
+  `head`, `tail` and `sed` in Bash, but not a subprocess that opens the file
+  itself.
+- **The workspace globs are scoped to the session's directory tree on the
+  Claude side.** A rule without a `//`, `~/` or `/` prefix is (docs, and the
+  reviewer's reading of 2.1.337). That is existing behaviour, not something
+  step 1.3 changed: `Read(**/*.pem)` does not cover a `.pem` outside the tree
+  the session started in. **Follow-up before step 1.5, through the gate:** add
+  `//**/` spellings through `claude:`. Whether `*.pem` and `*.key` are denied
+  filesystem-wide is Cramer's decision (N16).
+
+**On the Codex side two things are not established**, and step 1.4 verifies
+both instead of assuming them (V29): that a filesystem key may be rooted at
+`~` at all, since the config reference documents "an absolute path or special
+token" [S1]; and whether a glob deny can be rooted there, since the globs
+apply under `:workspace_roots` only and today a `.env` outside a workspace is
+readable (review, recommended).
 
 **Data at rest and egress.**
 
@@ -549,8 +572,12 @@ Claude-side agents are not sandboxed. One of them could rewrite
 `~/.claude/bin/crew`, forge `<main>/.git/crew/gate/<sha>.json`, edit the
 launcher, or change `~/.codex/*.toml`. Designed in:
 
-- `Edit(**/.git/crew/**)` joins the Claude deny list (the existing
-  `Edit(~/.claude/**)` entries already cover `crew` itself).
+- `Edit(//**/.git/crew/**)` and `Edit(**/.git/crew/**)` join the Claude deny
+  list (the existing `Edit(~/.claude/**)` entries already cover `crew`
+  itself). Both are needed: a rule without a `//`, `~/` or `/` prefix is
+  scoped to the session's directory tree, so the `**/` form alone does not
+  protect the main checkout's records from an agent in a sibling worktree
+  (docs, and the reviewer's reading of Claude Code 2.1.337).
 - `crew` is deployed `readonly_` (`dot_claude/bin/readonly_executable_crew`), as
   are the launcher and `~/.config/crew/*`.
 - Both self-tests run `chezmoi verify` on `~/.claude/bin/crew`,
@@ -825,7 +852,7 @@ the lead can edit files there, so "the lead does not do the engineer's work" and
 | Source | Deployed | Step |
 |---|---|---|
 | `.chezmoitemplates/agent-rules/*.md`, `dot_claude/CLAUDE.md.tmpl` | `~/.claude/CLAUDE.md`, unchanged | 1.1, on `main` |
-| `.chezmoidata/agent-secrets.yaml`; `tests/agent-secrets-test.py` | (data) | 1.3 |
+| `.chezmoidata/agent-secrets.yaml`; `.chezmoitemplates/agent-secrets/claude-read-denies`; `dot_claude/settings.json.tmpl` (was `settings.json`); `tests/agent-secrets-test.py`; `tests/golden/claude/settings-deny-floor.json` | `~/.claude/settings.json`, with the `Read(...)` denies rendered from the list | 1.3 |
 | `.chezmoidata/packages.yaml`: `packages.codex`, `packages.cosign`, `bubblewrap` in the apt list | (data) | 1.2, built |
 | `.chezmoiscripts/run_after_install-codex.py.tmpl` (Python) | Linux: `~/.local/share/codex/<version>-<sha12>/` and the `current` link | 1.2, built |
 | `dot_local/bin/readonly_executable_codex.tmpl` (Python) | `~/.local/bin/codex`, the launcher | 1.2, built |
@@ -1269,7 +1296,7 @@ with the hooks he would get committing himself.
 |---|---|---|
 | 1.1 **on `main`** | Rule partials; `CLAUDE.md` to `CLAUDE.md.tmpl`; the Claude self-test's hash line follows | `tests/agent-rules-test.py`: rendered `CLAUDE.md` equals the golden file byte for byte |
 | 1.2 **built, not merged** (`agent/craft-engineer/codex-install-launcher`, 84e700b) | `bubblewrap`, the `cosign` pin, `packages.codex` in `hold` mode with `verified_sha256`, the install script, the launcher | `tests/codex-install-test.py`, synthetic releases on a local server, 369 checks passing at 84e700b. Installer: holds while unverified, installs, repeats, upgrades, refuses hostile archives, offline, the AppArmor advice (6.2). Launcher: probes, digest tracking, `bwrap`, flags, variables, project, rules (6.3). **Not built:** the `latest`-mode cases of revision 3 (bad signature, missing bundle, missing `cosign`, a release 3 days old, a prerelease, a replaced asset) wait for `latest`; the probe run and the record are step 1.5. Merges with 1.5 |
-| 1.3 | `agent-secrets.yaml`; the new paths on the Claude side; `Edit(**/.git/crew/**)` deny | 7.1. Gate |
+| 1.3 **being built** (`agent/craft-engineer/agent-secrets-list`) | `agent-secrets.yaml`; `settings.json` as a template rendering the `Read(...)` denies from it; the two `.git/crew` `Edit` denies | 7.1. Gate |
 | 1.4 | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | 7.2. Gate |
 | 1.5 | Self-test script; the launcher changes it brings; the gate rules for the pins in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune` | 7.3 and 7.4. Gate, which is also the whole-branch code review of 1.2 that 84e700b has not had. Merges with 1.2 |
 | 1.6 | Probes on a logged-in machine, scratch repos, synthetic data: the regulated-use list and the phase-2 list (section 9); results appended here | Every probe answered. The R-list results go to `security-reviewer` before any regulated-repo use. A failure returns to design; V13's fallback returns to review. V16 passing fills `packages.codex.signing`; `latest` mode still has to be built before it can be switched on (6.2) |
@@ -1297,17 +1324,27 @@ Codex's behaviour is from documentation, source summaries or inference.
 #### 7.1 Step 1.3: the shared secrets list
 
 Built from 3.5 (the paths, the `tools:` tag, the derivation table) and the
-shape in appendix A. The reviews of 1.2 add nothing to it.
+shape in appendix A. It is being built on
+`agent/craft-engineer/agent-secrets-list`, not merged, and what building and
+reviewing it found is recorded here and in 3.5.
 
 - `.chezmoidata/agent-secrets.yaml` holds every entry of 3.5.
-- `dot_claude/settings.json` gains the derived `Read(...)` denies and
-  `Edit(**/.git/crew/**)` (3.8). Its 15 existing `Read(...)` denies each derive
-  from an entry or are listed in one's `claude:`.
+- `dot_claude/settings.json` becomes `dot_claude/settings.json.tmpl`. Its
+  `Read(...)` denies, 59 of them, render from the list through
+  `.chezmoitemplates/agent-secrets/claude-read-denies`; the 15 it had each
+  derive from an entry or are listed in one's `claude:`. It gains
+  `Edit(//**/.git/crew/**)` and `Edit(**/.git/crew/**)` (3.8).
 - `tests/agent-secrets-test.py`, both directions, joins `make test`. The Codex
   half of the first direction has nothing to read until 1.4 exists; it is
   written now and skips, by name, while `private_dot_codex/` is absent.
+- `tests/golden/claude/settings-deny-floor.json` is the whole shipped deny
+  list, and the test requires equality (3.5).
+- **Follow-up before step 1.5, through the gate:** `//**/` spellings for the
+  workspace globs on the Claude side, which are scoped to the session's tree
+  today (3.5; N16 for `*.pem` and `*.key`).
 - It changes Claude's permissions: gate. From then on any change to
-  `.chezmoidata/agent-secrets.yaml` is a gate trigger (6.2, rule 3; C9).
+  `.chezmoidata/agent-secrets.yaml` is a gate trigger (6.2, rule 3; C9),
+  applied by hand by the orchestrator until step 1.5 writes it down.
 
 #### 7.2 Step 1.4: managed config and rules
 
@@ -1693,6 +1730,7 @@ answer is the edit in the last column.
 | N13 (rev 4, from the review) | `--oss`, `--local-provider`, `--worktree` through the launcher | Refused, all three, in phase 1: step 1.5 moves them from `KNOWN_FLAGS` to `UNJUDGED_FLAGS`. The first two send requests to another provider; the third has Codex write `.git` itself and run somewhere the project check did not look (source for what the flags do). They pass today | He names the one he wants; it goes back to `KNOWN_FLAGS` with its reason, through the gate. `--worktree` would also need the project check to follow it |
 | N14 (rev 4, from the review) | Does the launcher refuse, at every start, any `allow` in `~/.codex/rules/default.rules` that is not on the 5.4 list? Today it refuses only the dangerous first words of 6.3; the self-test will fail on any (7.3, check 16) | Refuse: step 1.5 widens the launcher's check 6 to any `allow`, and to any statement that is not a plain `prefix_rule(...)` call. An "always allow" answered in the TUI then stops the next start, and the message names the line to delete. 1.2's tests that launch with an `allow` on `ls` change with it | Leave the launcher as built and rely on the self-test: an unlisted `allow` then runs unsandboxed until the next apply |
 | N15 (rev 4, from the review) | The eight subcommands nobody ruled on: `agents`, `app`, `archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts`, `migrate-nfs-db`. All pass today | Refused until ruled (7.3, check 2). The reviewer's provisional rulings, which the 1.5 gate confirms against the source (all of this is source): refuse `app` (it "opens the app installer if missing"), `debug` (`debug app-server send-message-v2` is refused today only for the word `app-server`, and the hidden `debug clear-memories` deletes state), `migrate-nfs-db` and `migrate-rollouts`; refuse `agents` until the daemon question of 7.2 is answered; `archive`, `unarchive` and `delete` can pass once confirmed | He wants one of the refused ones: it is ruled on at the gate and moves to `KNOWN_SUBCOMMANDS` |
+| N16 (rev 4, from step 1.3) | Are `*.pem` and `*.key` denied to Claude filesystem-wide (`Read(//**/*.pem)`, `Read(//**/*.key)`), or only inside the session's directory tree as today? | Not assumed either way. Filesystem-wide is the stricter answer; nobody has checked what else it would stop a Claude agent reading. Until he answers, these two stay as they are, and the follow-up before step 1.5 adds `//**/` spellings for the other workspace globs (3.5) | His answer is one `claude:` entry each in `agent-secrets.yaml`, through the gate |
 
 ## 9. Risks, probes and the compliance checklist
 
@@ -1738,8 +1776,8 @@ answer is the edit in the last column.
   owner-matching and host-key conditions now in 3.4.
 - Keyring or file (3.5): accepted as designed; V19 decides it and is now on the
   regulated-use list.
-- The secret list is tagged per tool, and `settings.json` is tied to it by a
-  test, not rendered from it (3.5): accepted.
+- The secret list is tagged per tool (3.5): accepted. Revision 3 tied
+  `settings.json` to it by a test; step 1.3 renders it from the list instead.
 - Exact key names and layering of `shell_environment_policy` for "core plus an
   include list": appendix A states the intended result; V15 checks what a
   command actually sees.
