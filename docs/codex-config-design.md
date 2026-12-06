@@ -1892,12 +1892,21 @@ requirements; the fifth is my proposal and is marked.
    any daemon answering on the default socket, and that daemon runs with the
    configuration it was started with, not the one the launcher just
    digested. This ends "passes the arguments on untouched": the launcher
-   now adds one fixed flag of its own and nothing else. The flag is defined
-   on the interactive command's arguments, `tui/src/cli.rs`, and is not
-   global (source, verbatim), so 1.5 reads which forms take it (`resume` and
-   `fork` share that struct by the comments in it; `exec` and `review` have
-   their own) and whether a form that does not take it can attach at all,
-   and the checker runs each form with the flag to confirm it is accepted.
+   now adds one fixed flag of its own and nothing else. **It is a root
+   flag, and it goes in root position**: directly after the program name,
+   before the first of the user's arguments, whatever they are
+   (`codex --no-daemon resume --last`). It is defined on the interactive
+   command's arguments (`tui/src/cli.rs`; source, verbatim), which are the
+   root command's, and `resume` and `fork` inherit it (the reviewer of
+   revision 5, source). Placed there the launcher does not need to know
+   which subcommand follows. What nobody has established is whether every
+   form accepts a root `--no-daemon` it has no use for (`exec`, `review`,
+   `features list`, `login`), and whether `exec` and `review` can attach to
+   a daemon at all. So **the checker runs each form the launcher lets
+   through with the flag in root position and requires that it is
+   accepted**; a form that rejects it is a `FAIL`, and the answer then is
+   a short list in the launcher of the first words after which the flag
+   is left out, each one read in the source for whether it can attach.
    The launcher does not lean on the other forms the review lists as not
    attaching (`--profile`, `--oss`, `--strict-config`).
 2. **`agents` stays refused**, now with its reason: it starts the daemon
