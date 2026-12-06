@@ -1139,7 +1139,7 @@ can only make the installer skip, wait or refuse:
 | Asset `digest` and `size` | The API | An early "this download is damaged" message | Only to refuse |
 | The archive | A release asset | What gets installed | **Only after `cosign verify-blob` exits 0** for the identity of this tag |
 | `integratedTime` after verification | The same bundle | **The age that counts.** The log's signature covers it, and `cosign` requires it to fall inside the certificate's ten-minute life (source, verbatim: `VerifySET` and `CheckExpiry` in cosign v3.1.6 [S31]) | As far as Sigstore is: the certificate authority and the log would both have to lie to backdate it. A re-signed or replaced asset has a new time, so "replaced since publication" needs no separate check |
-| Issuer, identity, repository | `packages.codex.signing`, his own commit | The values `cosign` must find | The trust anchor |
+| Issuer, identity, repository, trigger | `packages.codex.signing`, his own commit | The values `cosign` must find | The trust anchor |
 | The `cosign` binary | sigstore's release, held to `packages.cosign.sha256` | Running the verification; it carries Sigstore's root of trust | The trust anchor: his hand check of the pin |
 
 **Verification, as the installer runs it (step 1.7).**
@@ -1159,8 +1159,16 @@ can only make the installer skip, wait or refuse:
     --certificate-identity <signing.identity, with this version in it> \
     --certificate-github-workflow-repository <signing.repository> \
     --certificate-github-workflow-ref refs/tags/rust-v<version> \
+    --certificate-github-workflow-trigger <signing.trigger> \
     <asset>
   ```
+
+  The trigger is `push` (review of revision 5, B1): both bundles read
+  show it (observed), and the flag is among `verify-blob`'s documented
+  flags in v3.1.6 (source, verbatim: `doc/cosign_verify-blob.md` [S31]). It
+  refuses a signature made by the same workflow at the same tag when the
+  run was started some other way, by hand or by another workflow, which
+  the identity and the ref alone would accept.
 
   Never `--insecure-ignore-tlog`, `--insecure-ignore-sct`, `--key` or a
   `-regexp` form of an identity flag. No `--new-bundle-format`: it is not
@@ -1195,7 +1203,7 @@ can only make the installer skip, wait or refuse:
 |---|---|---|
 | **On the network path**, including one whose certificate the machine accepts (a proxy, a planted CA) | Stop upgrades, or delay them, by blocking or by replaying an old tag list. Hide that a release was withdrawn, so that a signed release OpenAI pulled is installed once it is old enough. Fail an apply. See which version is fetched | Get anything installed that is not signed. Install a version older than the one installed. Make a release look older than its signature. Change which signer is accepted. Supply its own `cosign`: the hash is pinned in this repo |
 | **In control of a GitHub release** of `openai/codex`, or of GitHub's storage, but not of the workflow | All of the above. Replace or delete assets, which refuses the release. Offer old signed assets under a new tag, which fails on the identity | The same list. An asset it replaces fails verification unless it is signed, and then it has a new signing time and waits `min_age_days` again |
-| **Able to run the release workflow at a `rust-v*` tag** on a commit of its choosing: a compromised maintainer account, CI, or an insider | **Obtain a valid signature for anything.** `cosign` does not help: the identity names a workflow path and a tag, not what the workflow builds. The pre-switch check runs that binary, outside any sandbox, to read its help, so the check is itself code execution. After `min_age_days` the binary runs as Cramer | Skip the delay. That is the only control here: `min_age_days` for someone to notice, and the installer honours a withdrawal it can see (a deleted release or asset, a draft or prerelease flag, a patch release, an entry in `skip`) |
+| **Able to push a `rust-v*` tag that runs the release workflow** on a commit of its choosing: a compromised maintainer account, CI, or an insider. (With the trigger pinned to `push`, B1, a run of that workflow started by hand at an existing tag no longer qualifies) | **Obtain a valid signature for anything.** `cosign` does not help: the identity names a workflow path and a tag, not what the workflow builds. The pre-switch check runs that binary, outside any sandbox, to read its help, so the check is itself code execution. After `min_age_days` the binary runs as Cramer | Skip the delay. That is the only control here: `min_age_days` for someone to notice, and the installer honours a withdrawal it can see (a deleted release or asset, a draft or prerelease flag, a patch release, an entry in `skip`) |
 | **In control of Sigstore's certificate authority or log** | Mint a certificate for the pinned identity, and so sign anything; it still has to be served, which takes one of the rows above | - |
 | **An agent's branch in this repo** | Propose a different signer, `cosign` hash, delay or mode | Land it unseen: every such value is a gate trigger, and the trust anchor needs a commit of Cramer's own (gate rules below) |
 | **A process running as Cramer outside a sandbox** (3.8) | Everything, as before: rewrite the installer's state, the kept installs, a probe record | - |
@@ -1372,7 +1380,8 @@ on `packages.cosign` in `packages.yaml`; what the reviews fixed about them:
   I did not find that identity in the cosign README at v3.1.6; step 1.7
   names the page it is published on in the comment, or says it could not.
 - In the same commit he fills `packages.codex.signing`: the issuer, the
-  identity with `{version}` where the version goes, and the repository. The
+  identity with `{version}` where the version goes, the repository and the
+  trigger. The
   values are the ones in the two bundles above. This is the other half of
   the trust anchor: which signer the vouched tool must find.
 - Never `--insecure-ignore-tlog`; never drop or loosen an identity flag.
@@ -3153,7 +3162,7 @@ repo, **P2** phase 2, **P3** phase 3.
 | V27 | The daemon, in full (7.2, item 3): whether a plain start attaches to a shared server already running; what makes the TUI return the daemon update action; where the start-up mode and `app-server daemon enable-remote-control` keep their setting; the name of the variable that disables remote control; whether any of it can happen without a subcommand the launcher refuses. **Answered from the source by step 1.4 and its review** (7.2, item 3a): a plain start does attach, a default start launches a server and an updater, and both are held off by configuration. **Still to run on a binary:** that with the managed files and `--no-daemon` no server starts, none is attached to, and no `packages/app-server-daemon` appears after a session; and whether remote-control state is also in the SQLite database | step 1.5, check 21 and check 10; R |
 | V28 | Does the binary accept a bare `--` as the value of a value-taking flag? If it does, flags after it reach Codex unread by the launcher | step 1.5 |
 | V29 | Does a `[permissions.<p>.filesystem]` key rooted at `~` take effect in 0.172.0? [S1] documents "an absolute path or special token". Can a glob deny be rooted there? Answered from the profile parser at the pinned tag or from a `codex sandbox` run, not from the documentation alone. If `~` is not accepted, the template renders absolute paths from the home directory, the Codex rendering then varies by machine, and the parity test compares after that substitution. **Answered yes from the source by the review of step 1.4:** `~` and `~/...` are accepted, `~user` is not. Nothing was run, so it remains a run probe (V35), and since the keys follow `HOME` the launcher refuses another `HOME` (6.3) | step 1.4, before its gate: answered from source; step 1.5's denied-read probes (V35) confirm it |
-| V30 (rev 5) | With `cosign` 3.1.6 at the pinned hash, on a real Codex archive and its bundle, with exactly the flags of 6.2 and an environment built from nothing: does verification pass? Does it fail when the identity names another tag, when the archive is changed by one byte, and when `integratedTime` in the bundle is edited? Does it work from an empty `TUF_ROOT`, and what does it fetch to do so? Is `--new-bundle-format` needed, accepted or rejected for this bundle? | step 1.7, before its gate; it is part of what Cramer's vouching commit rests on |
+| V30 (rev 5) | With `cosign` 3.1.6 at the pinned hash, on a real Codex archive and its bundle, with exactly the flags of 6.2 and an environment built from nothing: does verification pass? Does it fail when the identity names another tag, when the trigger named is not the one in the certificate (B1), when the archive is changed by one byte, and when `integratedTime` in the bundle is edited? Does it work from an empty `TUF_ROOT`, and what does it fetch to do so? Is `--new-bundle-format` needed, accepted or rejected for this bundle? | step 1.7, before its gate; it is part of what Cramer's vouching commit rests on |
 | V31 (rev 5) | What `codex features list` prints, whether it reflects the managed configuration, and whether it runs without a login or the network. Which command form applies `--strict-config` and exits without starting a session; its exit status on an unknown key, and whether an unknown key under `[features]` counts | step 1.5: checks 18 and 19 are designed on these and return to design if they come out otherwise |
 | V32 (rev 5) | After a bare `--`, does the binary treat a subcommand's name or a flag as the prompt? The launcher has assumed so since 1.2 and nobody has run it (inferred from clap) | step 1.5 |
 | V33 (rev 5) | macOS: does the cask's package run from a copy under `~/.local/share/codex/`, signature intact, with no path back into the Caskroom? | step 1.8, if it is built |
@@ -3396,6 +3405,7 @@ packages:
       issuer: ""               # the OIDC issuer the certificate must carry
       identity: ""             # the workflow URL at the tag, with {version} where the version goes
       repository: ""           # <owner>/<repo> the workflow must belong to
+      trigger: ""              # the event that must have started the run (B1)
     macos_team_id: ""          # Cramer's own commit only (V24)
   cosign:
     version: "<vX.Y.Z>"
