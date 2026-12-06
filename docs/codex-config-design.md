@@ -2844,11 +2844,33 @@ the gate (6.2, rule 4), and the reviewer does three things there:
    `trailing_var_arg`, `last = true` and `cfg(`, and compared with the same
    search at `SOURCE_READ`. This is the source-reading item of revision 4's
    checklist; it now rides on the ruling. `SOURCE_READ` moves to the new
-   tag in the same change. The files the review of step 1.4 read to find
-   the daemon and its updater (7.2, item 3a) join that list, and the
-   reading asks the same question again: what starts a server, what makes
-   it update, and which names switch each off. I do not have that file
-   list; step 1.5 takes it from the review and writes it into `SOURCE_READ`.
+   tag in the same change. **The files the review of step 1.4 read to find
+   the daemon and its updater join that list** (review of revision 5, A8,
+   which supplied it), all under `codex-rs/`:
+   - `app-server-daemon/src/lib.rs`, `settings.rs`, `update_loop.rs`,
+     `prepare_install.rs`: the server, its settings file and its updater.
+     `settings.rs` is where the JSON keys of
+     `app-server-daemon/settings.json` are defined, and **that file's keys
+     are the one hold on the updater with no automatic check for a
+     rename**: a renamed `updater.autoUpdateEnabled` leaves the managed
+     file in place, byte for byte, and switches nothing off. This reading
+     is its only check.
+   - `tui/src/startup_orchestration.rs`, `daemon_startup.rs`, `lib.rs`:
+     what a plain start launches and attaches to.
+   - `features/src/lib.rs`: the features and their defaults.
+   - `config/src/strict_config.rs`: what strict mode covers and what the
+     ignored-key warning says.
+   - `cli/src/main.rs`.
+
+   The reading asks the same questions each time: what starts a server,
+   what makes it update, and which names switch each off.
+   **And the schema diff**: `config-schema.json` as it stands in the
+   source tree at the new tag, compared with the one at `SOURCE_READ`,
+   read for keys that are new, gone or renamed. Taken from the tag's tree
+   and not from the release asset, and read by a person as part of a
+   reviewed ruling, which is a different use from trusting it in an
+   unattended check (7.3, check 19). This is also the reviewer's condition
+   for accepting N17.
 3. Reads the release notes for the versions in between, for a change in
    what an existing word does.
 
