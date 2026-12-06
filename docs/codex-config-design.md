@@ -1413,9 +1413,15 @@ exporter, `[hooks]`,
 `[plugins]`, `[marketplaces]`. `features.remote_plugin` is set false if
 0.172.0 has it ([S1] lists it, on by default).
 
+**The permission profiles** follow appendix A in two things it now states:
+the network table and both deny tables are written out in each of the three
+profiles and none is left to `extends`; and whether a filesystem key may be
+rooted at `~` is verified before the gate (V29), not assumed.
+
 **Done when** `tests/codex-config-test.py` passes, on the source tree, no
-Codex needed: every file parses; `approval_policy` is `on-request` and the
-reviewer `user`; **no layer contains `sandbox_mode`**; no profile enables the
+Codex needed: each profile's rendered deny tables equal the secrets list, and
+`extends` names only a built-in base; every file parses; `approval_policy`
+is `on-request` and the reviewer `user`; **no layer contains `sandbox_mode`**; no profile enables the
 network; history, memories, hooks, analytics, feedback, web search and the
 update check are off; the credential store is never `auto`; the environment
 policy is an allowlist and names every always-dropped variable; none of the
@@ -1816,6 +1822,7 @@ repo, **P2** phase 2, **P3** phase 3.
 | V26 | What does Codex itself write into `config.toml` in an ordinary session besides `[projects]` (a model choice, notices, tooltip counters)? Whatever it writes changes the launcher's digest, so the next start is refused, and the modify template drops it at the next apply. A table to leave out is a named exclusion in both, through the gate | before the 1.2 and 1.5 PR is relied on |
 | V27 | The daemon, in full (7.2, item 3): whether a plain start attaches to a shared server already running; what makes the TUI return the daemon update action; where the start-up mode and `app-server daemon enable-remote-control` keep their setting; the name of the variable that disables remote control; whether any of it can happen without a subcommand the launcher refuses | step 1.4's gate for the four points; step 1.5 for check 10; R |
 | V28 | Does the binary accept a bare `--` as the value of a value-taking flag? If it does, flags after it reach Codex unread by the launcher | step 1.5 |
+| V29 | Does a `[permissions.<p>.filesystem]` key rooted at `~` take effect in 0.172.0? [S1] documents "an absolute path or special token". Can a glob deny be rooted there? Answered from the profile parser at the pinned tag or from a `codex sandbox` run, not from the documentation alone. If `~` is not accepted, the template renders absolute paths from the home directory, the Codex rendering then varies by machine, and the parity test compares after that substitution | step 1.4, before its gate; step 1.5's denied-read probes confirm it |
 
 Also unconfirmed: whether custom prompts still exist (the design uses a skill);
 the full `tui.status_line` id list; whether `/etc/codex/requirements.toml` is
@@ -1903,6 +1910,10 @@ enabled = false
 
 [permissions.envious-read.filesystem]
 # rendered from .chezmoidata/agent-secrets.yaml, identical in all three profiles
+# and written out in each: no deny is left to `extends` (see below).
+# Keys rooted at ~ are unverified (V29): the config reference documents "an
+# absolute path or special token". If ~ is not accepted, the template renders
+# absolute paths from the home directory instead.
 "~/.ssh" = "deny"
 "~/.gnupg" = "deny"
 "~/.aws" = "deny"
@@ -1925,8 +1936,9 @@ enabled = false
 "**/*mise*.local.toml" = "deny"
 
 [permissions.envious-lead]
-description = "The lead: envious-read plus its briefs directory."
-extends = "envious-read"
+description = "The lead: read-only plus its briefs directory."
+extends = ":read-only"
+# ...the same network table and the same two deny tables, written out, plus:
 
 [permissions.envious-lead.filesystem]
 "~/.local/state/crew/briefs" = "write"
@@ -1934,14 +1946,31 @@ extends = "envious-read"
 [permissions.envious-write]
 description = "Write inside the workspace only, no network, no secrets."
 extends = ":workspace"
-# ...the same network table and the same two deny tables, plus entries that
-# stay read-only even if $HOME is the workspace:
+# ...the same network table and the same two deny tables, written out, plus
+# entries that stay read-only even if $HOME is the workspace:
 # "~/.claude" = "read"
 # "~/.codex" = "read"
 # "~/.config/crew" = "read"
 # "~/.local/bin" = "read"
 # "~/.local/state/codex-launch" = "read"
 ```
+
+**`extends` and the deny tables, for step 1.4 to follow.** Each of the three
+profiles states its network table and both deny tables in full, rendered from
+one partial. **Nothing relies on `extends` to carry a deny.** `extends` names
+a built-in base only (`:read-only`, `:workspace`), never another `envious-*`
+profile, which is why `envious-lead` above no longer extends `envious-read`.
+The reason: I have no source for how Codex merges a parent's filesystem table
+into a child's, and a deny that failed to inherit would fail silently.
+Restating costs lines and nothing else. The config test asserts that each
+profile's rendered deny tables equal the list, and step 1.5's sandbox probes
+run under each profile.
+
+**Keys rooted at `~` are a named verification for step 1.4 (V29), not an
+assumption.** The engineer on step 1.3 could not establish from the config
+reference that a filesystem key may start with `~`; it documents "an absolute
+path or special token" [S1]. Every `"~/..."` key in this draft depends on the
+answer.
 
 A role profile, `~/.codex/engineer.config.toml`:
 
