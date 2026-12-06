@@ -3,8 +3,10 @@
 Date: 2026-12-06 (PT). Status: **design, revision 5, not yet reviewed.** Steps
 1.1 and 1.3 are on `main`. Step 1.2 is built on
 `agent/craft-engineer/codex-install-launcher` (84e700b) and **not merged**: it
-lands only together with step 1.5 (section 7). Step 1.4 is being built from
-section 7.2. Steps 1.5 and 1.7 are specified here.
+lands only together with step 1.5 (section 7). Step 1.4 is built on
+`agent/craft-engineer/codex-managed-config` (29e5d15 when I read it, still
+being amended) and has had its security review, whose findings are recorded
+in 7.2. Steps 1.5 and 1.7 are specified here.
 Author: system-designer. Scope: a Codex CLI setup managed by this repo that is
 "similar" to `dot_claude/`, with a four-role team.
 Researched against Codex CLI **0.174.0** (released 2026-12-04) and OpenAI's docs as
@@ -28,8 +30,9 @@ Those final corrections were reviewed and approved at d9497fc. The reviewer's
 conditions on the order of work, all met: step 1.3 can start; step 1.4 once
 C1 to C4 are in; step 1.5 once C5 to C10 are.
 **Revision 5 has not been reviewed.** It goes to `security-reviewer` before
-step 1.5 or step 1.7 starts. It does not change what section 7.2 asks step 1.4
-to build.
+step 1.5 or step 1.7 starts. The `latest` change itself asks nothing new of
+step 1.4. Section 7.2 does change, to record what step 1.4 built and what
+its review found, and those findings add requirements to step 1.5.
 
 ## What changed in revision 5
 
@@ -75,14 +78,37 @@ fetched on 2026-12-06 (the evidence labels are in section 7):
 **Cramer's decisions, 2026-12-06.** He said "use reasonable defaults for
 everything else"; N9 to N16 are recorded in section 8 as decided by him by
 default, with the default the orchestrator told him it was taking. D7 moves
-to the answered list. D4 and N1 to N8 stay open. New open items: N17 to N20
-(8). New probes: V30 to V34 (9); V30, the pinned `cosign` on a real bundle,
-is what step 1.7 waits for.
+to the answered list. D4 and N1 to N8 stay open. New open items: N17 to N21
+(8). New probes: V30 to V38 (9); V30, the pinned `cosign` on a real bundle,
+and V31, whether the binary can be made to reject a key it does not know,
+are what step 1.7 waits for.
 
 **Carried from the last review:** the evidence label on what a `Read` deny
 reaches (3.5); the stale "not reviewed" status lines; two more files named as
 gate triggers beside `agent-secrets.yaml` (6.2, 7); three notes for the 1.4
 gate (7.2).
+
+**From the security review of step 1.4**, which was built while this
+revision was written. The findings were passed to me by the orchestrator; I
+have not seen the review's text. Their evidence is the review's reading of
+the Codex source at `rust-v0.172.0`, and nothing was run on a binary. Where
+I checked a point myself, in the source or in the released schema, the text
+says so.
+
+| What | Where |
+|---|---|
+| **Codex can update itself unattended, outside `check_for_update_on_startup`**: a default start launches a background server whose updater runs OpenAI's installer on a timer; a plain start attaches to a server already running, which keeps the configuration it started with. What 1.4 ships against it | 7.2, item 3a |
+| This is a second update channel beside the one this revision designs. It stays off, in four places, and the checker fails on any sign of it | 6.2; 7.3, check 21; risk 16 |
+| Launcher, at step 1.5: adds `--no-daemon`, refuses `agents`, refuses a `HOME` that is not the account's home, digests the daemon's settings file. Proposed by me: `--strict-config` on every start | 6.3 |
+| Codex ignores a configuration key it does not know, so a renamed key fails open. How the pre-switch check knows the managed keys still take effect, and what is left if `--strict-config` does not work as its help says: step 1.7 now waits on V31 | 7.3, checks 18 and 19; 7.4; risk 17 |
+| Run probes the review requires: a denied home path in each profile on each system; `mv .env x && cat x`; `env` with a sentinel from the login profile; the `read` extras with home as the workspace | 7.3, check 22; V35 to V38 |
+| `allow_login_shell` defaults to true: an open decision, conservative default `false` | N21 |
+| Recorded facts: `~` keys accepted (V29, from source); a profile extends only `:read-only` and `:workspace`; `:workspace` also writes `TMPDIR` and `/tmp`; `inherit = "all"` with `include_only`; `commit_attribution` is not a key; `includeTemplate` in modify templates; the Codex wording of the `regulated: false` marker | 7.2; appendix A |
+| The `shell_environment_policy` draft in appendix A was wrong (`inherit = "core"` could not deliver the kept list) and is corrected | A |
+| macOS: which binary the launcher runs, and that the unpinned cask is an update path outside the launcher | 6.2 |
+| Files already in `~/.codex` are refused by the checker, not removed | 7.2; 7.3, check 23 |
+| Kept as unverified: remote-control state in the SQLite database; the Linux `**` denies as a scan made once | 7.2; 9 |
+| Future work on the Claude side, recorded only: a list of paths agents may not write | 3.5 |
 
 ## What changed in revision 4
 
@@ -239,7 +265,7 @@ D = maps directly, C = maps with changes, N = no equivalent (and what replaces i
 |---|---|---|
 | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md`: shared sections from the same partials, intro and **Git** section written for Codex | C |
 | Repo `AGENTS.md` / `CLAUDE.md` | Read natively; `project_doc_fallback_filenames = ["CLAUDE.md"]` | D |
-| `regulated: false` marker | `crew regulated` runs the lookup; `crew integrate` uses it | C, now code |
+| `regulated: false` marker | `crew regulated` runs the lookup; `crew integrate` uses it (step 3.3). Until then a Codex session never decides it from the marker: every repo is regulated unless Cramer says otherwise in the session (7.2) | C, now code; written in phase 1 |
 | `defaultMode: auto` | `approval_policy = "on-request"`, reviewer `user` (D3), plus the sandbox | C |
 | `permissions.allow` (71 `Bash(...)` prefixes, `Edit(**)`, `Read(**)`) | Unnecessary: nothing inside the workspace asks. The only `allow` rules are six `crew` verbs | C, inverted |
 | `permissions.ask` (16) | `prompt` rules; all of them also stop at the sandbox | D |
@@ -258,7 +284,7 @@ D = maps directly, C = maps with changes, N = no equivalent (and what replaces i
 | Orchestrator: security gate, integrate, push, PR | `crew review`, `crew integrate`, `crew push`, `crew pr` | C, now code |
 | Orchestrator: small changes it makes itself | Not available: the lead cannot write | N |
 | `crew list / path / diff / clean` | Unchanged | D |
-| No AI attribution | `commit_attribution = ""` plus the written rule; `crew` writes the commits | D, key partly confirmed |
+| No AI attribution | The written rule; `crew` writes the commits from phase 2. `commit_attribution` is not a key at 0.172.0 (7.2), so no setting does this | C: written, then code |
 
 ## 3. Safety posture
 
@@ -564,13 +590,28 @@ one tool, as above. The test accepts a `claude:` value only in the shape
   filesystem-wide too: decided by Cramer by default on 2026-12-06 (N16), with
   `*.pem` to be backed off if it proves noisy. The follow-up is being built
   on `agent/craft-engineer/rooted-secret-globs-2`.
+- **Future work, recorded and not designed here (from the Claude-side
+  review, as passed to me on 2026-12-06): a list of paths agents may not
+  write.** The secrets list is about reading. The review's reason for a
+  second list, of `Edit(...)` denies, with `~/.ssh/**` first: "a Read deny
+  does not cover Bash redirects or NotebookEdit". Also to be evaluated
+  there: `permissions.blockWritesOutsideWorkingDirectories`. One thing to
+  settle when it is designed, which I leave open: the page I fetched says
+  a `Read` deny blocks Edit and Write on the path and, in a Bash command
+  Claude Code can analyse, redirection targets as well ([S29]; the current
+  docs, not probed), and agrees that NotebookEdit is not covered. That and
+  the review's sentence do not say the same thing about redirects. Whoever
+  designs the list probes it on the pinned Claude Code first.
 
 **On the Codex side two things are not established**, and step 1.4 verifies
 both instead of assuming them (V29): that a filesystem key may be rooted at
 `~` at all, since the config reference documents "an absolute path or special
 token" [S1]; and whether a glob deny can be rooted there, since the globs
 apply under `:workspace_roots` only and today a `.env` outside a workspace is
-readable (review, recommended).
+readable (review, recommended). The first is answered yes from the source by
+the review of step 1.4, not yet run; and that review adds that a pattern
+entry denies reading only, so a profile that can write may be able to
+rename a denied file and read it (7.2; V35, V36).
 
 **Data at rest and egress.**
 
@@ -941,6 +982,7 @@ the lead can edit files there, so "the lead does not do the engineer's work" and
 | `.chezmoitemplates/codex/config.toml`, `private_dot_codex/modify_private_config.toml` | `~/.codex/config.toml` | 1.4 |
 | `private_dot_codex/solo.config.toml.tmpl` | `~/.codex/solo.config.toml` | 1.4 |
 | `private_dot_codex/rules/envious.rules.tmpl` | `~/.codex/rules/envious.rules` | 1.4 |
+| `private_dot_codex/app-server-daemon/settings.json` | `~/.codex/app-server-daemon/settings.json`: the background server's updater and remote control, both off (7.2, item 3a) | 1.4 |
 | `dot_local/bin/readonly_executable_codex-selftest.tmpl` (Python) | `~/.local/bin/codex-selftest`, the checker: the self-test as a deployed file, so that the installer can run it on a binary before switching to it (7.3) | 1.5 |
 | `.chezmoiscripts/run_after_selftest-codex.py.tmpl` | (runs on every apply, after the installer; the name is what orders it, 7.3; it runs the checker and holds no checks of its own) | 1.5 |
 | `.chezmoiscripts/run_after_install-codex.py.tmpl`, `.chezmoidata/packages.yaml` again: `latest` mode, the installer's own `cosign`, the pre-switch check | Linux: as above, plus `~/.local/share/codex/tools/cosign-<version>-<sha12>` | 1.7 |
@@ -1203,6 +1245,35 @@ every refusal leaves `~/.local/share/codex` as it was:
 It does not use OpenAI's installer, which edits shell profiles and writes an
 auto-update marker [S25]. `check_for_update_on_startup = false`.
 
+**Codex has an update channel of its own, and this design only holds if it
+is off.** The review of step 1.4 found that a default Codex starts a
+background server whose updater runs that same installer script,
+`https://chatgpt.com/codex/install.sh`, five minutes after it starts and
+then hourly (7.2, item 3a; the review's reading of the source, nothing
+run). Everything in this section, the pinned signer, the delay, the check
+before the switch, is about one path by which a binary arrives. That
+updater is another, with none of them. So "the installer is the only thing
+that changes which Codex runs" is an invariant of `latest` and of `hold`,
+and it is held in four places: the managed configuration keeps the server
+from starting (`features.daemon_auto_start = false`); the managed settings
+file keeps its updater off however it was started; the launcher starts
+every session with `--no-daemon` and refuses the subcommands that start a
+server (6.3); and the checker fails, before and after a switch, on any sign
+that one ran (7.3, check 21). Two consequences for following releases:
+
+- **Each of those four is tied to a name a new version can change**: a
+  feature key, a JSON key, a flag, a path. A renamed feature key fails open
+  (7.2). That is why the checker reads the feature's state from the binary
+  and does not trust the file (7.3, check 18), and why a new feature that
+  is on holds the upgrade: `daemon_updates`, new in 0.173.0 and on by
+  default, is the first one it will meet, and nobody has read what it does.
+- **The launcher runs `current`, and only `current`.** If the updater ever
+  did run, what it installed would be somewhere else (`~/.codex/packages/`,
+  or wherever the script puts it), not the binary the launcher starts, as
+  long as nothing puts that location ahead of `~/.local/bin` on `PATH`. The
+  script edits shell profiles [S25], so that cannot be assumed either; the
+  checker's "`codex` on `PATH` is the launcher" line is what would notice.
+
 **Probes: after the switch as built, before it from step 1.7.** Revision 3
 had the script probe the unpacked binary and switch `current` only on a pass.
 As built, the script switches and writes no probe record; the self-test
@@ -1328,7 +1399,11 @@ in revision 5):
    `dot_local/bin/readonly_executable_codex-selftest.tmpl`,
    `.chezmoiscripts/run_after_install-codex.py.tmpl`,
    `.chezmoiscripts/run_after_selftest-codex.py.tmpl`): together they decide
-   which binary runs and what it is started with.
+   which binary runs and what it is started with. So are the files that
+   keep Codex's own updater and its daemon off, since a change there opens
+   a second way for a binary to arrive (7.2, item 3a):
+   `.chezmoitemplates/codex/config.toml` and
+   `private_dot_codex/app-server-daemon/settings.json`.
 
 Nothing enforces these rules mechanically today:
 `tests/codex-install-test.py` checks only that `verified_sha256` is empty or
@@ -1376,7 +1451,24 @@ was at 0.174.0, the release of two days before; it downloads
 `codex-package-<arch>-apple-darwin.tar.gz` from the same GitHub release and
 holds it to a SHA-256 in the cask; it links `bin/codex` into Homebrew's
 `bin`. The macOS assets have no `.sigstore` bundle, so there is nothing for
-`cosign` to check. Against the Linux design that leaves three differences:
+`cosign` to check.
+
+**Which binary the launcher runs on macOS, stated plainly** (the review of
+step 1.4 asked): `/opt/homebrew/bin/codex` on arm64 and `/usr/local/bin/codex`
+on amd64, a rendered absolute path, which is the link the cask makes into
+its own package directory (6.3, check 1; read in the launcher at 84e700b).
+**The cask is not pinned.** `brew upgrade`, and the `brew bundle` this
+repo's package script and `make brew` run, replace what that link points
+at, with no part played by the installer or the launcher: on macOS Homebrew
+is an update path outside the launcher. What the launcher does about it is
+after the fact: the probe record is keyed to the binary's hash, so the
+replaced binary does not start until the checker has passed on it. What it
+does not do is choose the version, delay it, or keep the old one. And
+Homebrew's link is itself on `PATH`, behind `~/.local/bin`; run by its full
+path it starts Codex with no launcher at all, as 6.3 says of any direct
+path.
+
+Against the Linux design that leaves three differences:
 
 | | Linux, `latest` (step 1.7) | macOS, the cask |
 |---|---|---|
@@ -1588,8 +1680,8 @@ moving version. What replaces it:
   change: `REFUSED_FLAGS`, `KNOWN_FLAGS`, `UNJUDGED_FLAGS`, the three
   subcommand sets, `REFUSED_VERBS` and the allowed verbs, the judged approval
   values, which known flags take a value, `JUDGED_FEATURES_ON`, the `-c` key
-  list and the environment sets, as canonical JSON, plus the number of the
-  check suite (7.3). The launcher computes it at start and refuses a record
+  list, the environment sets and the flags the launcher adds to a start
+  itself, as canonical JSON, plus the number of the check suite (7.3). The launcher computes it at start and refuses a record
   that carries another. The file name stays `<binary>-<config>.json`.
 - **So a ruling makes every record stale**, and the same apply that deploys
   the changed launcher runs the checker again on `current`, which takes
@@ -1614,6 +1706,50 @@ moving version. What replaces it:
   Codex. The one line comes from the installer at each apply, and
   `--launcher-status` has the detail. On macOS under the cask there is no
   older version to start, so there the launcher's refusal is the one line.
+
+**What the review of step 1.4 adds to the launcher, at step 1.5.** The
+findings are in 7.2, item 3a, with their evidence (the review's reading of
+the source at `rust-v0.172.0`; nothing run). Four changes are the review's
+requirements; the fifth is my proposal and is marked.
+
+1. **Every start gets `--no-daemon`.** A plain start otherwise attaches to
+   any daemon answering on the default socket, and that daemon runs with the
+   configuration it was started with, not the one the launcher just
+   digested. This ends "passes the arguments on untouched": the launcher
+   now adds one fixed flag of its own and nothing else. The flag is defined
+   on the interactive command's arguments, `tui/src/cli.rs`, and is not
+   global (source, verbatim), so 1.5 reads which forms take it (`resume` and
+   `fork` share that struct by the comments in it; `exec` and `review` have
+   their own) and whether a form that does not take it can attach at all,
+   and the checker runs each form with the flag to confirm it is accepted.
+   The launcher does not lean on the other forms the review lists as not
+   attaching (`--profile`, `--oss`, `--strict-config`).
+2. **`agents` stays refused**, now with its reason: it starts the daemon
+   whatever `features.daemon_auto_start` says. N15 had it refused "until the
+   daemon question is answered"; this is the answer.
+3. **A `HOME` that is not the account's home is refused.** The launcher
+   checks its files under a home directory rendered at apply time, but Codex
+   expands the `~/` keys of the deny tables, and finds `~/.codex` itself,
+   from `HOME` in its environment. Started with another `HOME`, the denies
+   would point at an empty directory and the real `~/.ssh` would be
+   readable. So `HOME` must be set, and must resolve to the rendered home
+   and to the home the password database gives for the user. The same goes
+   into the environment the checker builds for its probes.
+4. **`~/.codex/app-server-daemon/settings.json` is in the digest**, byte for
+   byte. If a server has run and rewritten it (7.2), the digest no longer
+   matches and the launcher refuses, which is the right answer to "a daemon
+   ran": the next apply puts the file back and the checker looks for the
+   daemon (7.3, check 21).
+5. **Proposed, mine, for the reviewer: every start also gets
+   `--strict-config`**, on the forms that take it, if V31 shows it does what
+   its help says. The review found that Codex ignores a key it does not
+   know. With this flag a managed key that a new version has renamed stops
+   the start, on every start, and not only at the moment the checker runs
+   (7.3, check 19). It is the cheapest way I can see to turn that silent
+   fail-open into a refusal. Its risk is the reverse: if Codex itself ever
+   writes a key into `config.toml` that the same version does not
+   recognise, Codex stops starting until the next apply rewrites the file.
+   Not adopted until V31 is answered.
 
 **The stronger alternative, not adopted here: pass only judged words (N19).**
 The launcher is a denylist: a word in no set passes. Following versions
@@ -1643,7 +1779,9 @@ and have not designed step 1.5 to it: revision 5 is one design change.
   byte for byte, every other top-level `*.toml` under `$CODEX_HOME` (profiles,
   and `managed_config.toml` or `requirements.toml` should a version read them
   there); any top-level `hooks.*` file; every `rules/*.rules` except
-  `default.rules`.
+  `default.rules`. From step 1.5 also `app-server-daemon/settings.json`,
+  byte for byte, with a missing file digested as missing and not as empty
+  (the review of step 1.4; 7.2).
 
 **What the digest does not cover, and what answers for each:**
 
@@ -1711,7 +1849,8 @@ through the gate as code. So does **any change to `packages.codex`,
 `packages.cosign`, `.chezmoidata/agent-secrets.yaml`,
 `.chezmoitemplates/agent-secrets/claude-read-denies` or
 `tests/golden/claude/settings-deny-floor.json`**, every ruling (7.4), and any
-change to the launcher, the checker or the installer. The trust anchor
+change to the launcher, the checker, the installer, the managed Codex
+configuration or the daemon's settings file (6.2, rule 5). The trust anchor
 (`packages.cosign.verified_sha256`, `packages.codex.signing.*`,
 `macos_team_id`, and `packages.codex.verified_sha256` while it exists) is
 filled only by a commit of Cramer's own (6.2). Step 1.2 is built and tested
@@ -1739,9 +1878,11 @@ the 1.5 gate, which is what I recommend, or the PR says the Mac is without
 Codex until a ruling does.
 
 **What revision 5 adds to the order.** Step 1.7 (`latest`) is built after 1.5
-and needs three things first: the checker of 1.5 on `main`, the V30 probes
-answered, and Cramer's own commit with the `cosign` pin vouched and the
-signer's identity filled in. Its installer work can start in parallel with
+and needs four things first: the checker of 1.5 on `main`; the V30 probes
+answered; V31 answered so that a renamed managed key is caught, or the
+reviewed fallback for it (7.3, check 19), since the review of step 1.4
+found that Codex ignores keys it does not know; and Cramer's own commit
+with the `cosign` pin vouched and the signer's identity filled in. Its installer work can start in parallel with
 1.5, against the checker's contract (`--binary <path>`; exit 0, 3 or 1) and
 a stand-in checker. Step 1.8 (macOS) is optional and comes after 1.7, whose
 activation code it reuses.
@@ -1757,8 +1898,8 @@ with the hooks he would get committing himself.
 | 1.1 **on `main`** | Rule partials; `CLAUDE.md` to `CLAUDE.md.tmpl`; the Claude self-test's hash line follows | `tests/agent-rules-test.py`: rendered `CLAUDE.md` equals the golden file byte for byte |
 | 1.2 **built, not merged** (`agent/craft-engineer/codex-install-launcher`, 84e700b) | `bubblewrap`, the `cosign` pin, `packages.codex` in `hold` mode with `verified_sha256`, the install script, the launcher | `tests/codex-install-test.py`, synthetic releases on a local server, 369 checks passing at 84e700b. Installer: holds while unverified, installs, repeats, upgrades, refuses hostile archives, offline, the AppArmor advice (6.2). Launcher: probes, digest tracking, `bwrap`, flags, variables, project, rules (6.3). **Not built:** the `latest`-mode cases of revision 3 (bad signature, missing bundle, missing `cosign`, a release 3 days old, a prerelease, a replaced asset) wait for `latest`; the probe run and the record are step 1.5. Merges with 1.5 |
 | 1.3 **on `main`** (08b33e7) | `agent-secrets.yaml`; `settings.json` as a template rendering the `Read(...)` denies from it; the two `.git/crew` `Edit` denies | 7.1. The `//**/` follow-up is being built separately |
-| 1.4 **being built** (`agent/craft-engineer/codex-managed-config`) | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | 7.2. Gate. Revision 5 changes nothing it builds |
-| 1.5 | The checker (`codex-selftest`) and the after-script that runs it; the launcher changes it brings, including the record's fifth key, `--launcher-probe-key <binary>` and `--launcher-status`; the decisions of 2026-12-06 (N9, N12 to N15); the gate rules in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune`. The installer is not touched: it stays `hold`, as built | 7.3 and 7.4. Gate, which is also the whole-branch code review of 1.2 that 84e700b has not had. Merges with 1.2 |
+| 1.4 **built, reviewed, being amended** (`agent/craft-engineer/codex-managed-config`, 29e5d15 when read) | `AGENTS.md.tmpl`, managed config, modify template, three permission profiles, `solo` profile, rules; the daemon's settings file; repo `AGENTS.md` layout entry; `docs` in `.chezmoiignore` (N6) | 7.2. Gate. The `latest` change asks nothing new of it; its review's findings are in 7.2 and its open item is N21 |
+| 1.5 | The checker (`codex-selftest`) and the after-script that runs it; the launcher changes it brings, including the record's fifth key, `--launcher-probe-key <binary>` and `--launcher-status`; the decisions of 2026-12-06 (N9, N12 to N15); what the review of step 1.4 requires (`--no-daemon`, `agents` and another `HOME` refused, the daemon's settings file in the digest, checks 21 to 23, probes V35 to V38); the gate rules in repo `AGENTS.md`; `make test`, `make codex-selftest`, `make codex-prune`. The installer is not touched: it stays `hold`, as built | 7.3 and 7.4. Gate, which is also the whole-branch code review of 1.2 that 84e700b has not had. Merges with 1.2 |
 | 1.6 | Probes on a logged-in machine, scratch repos, synthetic data: the regulated-use list and the phase-2 list (section 9); results appended here | Every probe answered. The R-list results go to `security-reviewer` before any regulated-repo use. A failure returns to design; V13's fallback returns to review. V30 is what step 1.7 waits for |
 | 1.7 (revision 5) | `latest` mode in the installer, Linux: discovery from the tag list, the installer's own `cosign` held to its pin, verification, the age from the bundle, the pre-switch check, `current` moved only on a pass, held and failed results remembered, the one-line messages; `hold` on the same path; `packages.codex` gains `min_age_days`, `check_interval_hours`, `skip` and `signing.repository`, loses `sha256` and `verified_sha256`, and its default mode becomes `latest`; the `packages.yaml` comments corrected; `make codex-update` | 6.2. `tests/codex-install-test.py`, synthetic releases, a stand-in `cosign` and a stand-in checker, all offline: the cases revision 3 listed (bad signature, missing bundle, missing or unvouched `cosign`, a release 3 days old, a prerelease, a replaced asset) and the new ones (a `cosign` whose hash is not the pin; a tag list naming an older version; a release withdrawn after the tag list was read; a patch release that replaces the candidate; a bundle whose time differs before and after verification; a version in `skip`; a held version passed over and the next older one taken; a held version checked again without a download once the lists change; a pass that the launcher does not confirm, with `current` put back; nothing installed and the baseline taken first; an inherited `SIGSTORE_ROOT_FILE` or `TUF_ROOT` that does not reach `cosign`; API answers 403 and 429). Then one real install on a machine of Cramer's, his to run. Gate |
 | 1.8 (revision 5; optional, N18) | macOS: the installer adopts the cask's package into `~/.local/share/codex/` after the Team ID check and the delay, and the launcher runs `current` there as on Linux | 6.2. Tests with a stand-in Caskroom; V33 and a real run on his Mac. Gate |
@@ -1842,20 +1983,38 @@ wrote:
   are what cover that gap.
 - `~/.codex/solo.config.toml`, `~/.codex/rules/envious.rules`,
   `~/.codex/AGENTS.md`.
+- **`~/.codex/app-server-daemon/settings.json`** (added by the review of step
+  1.4): the background server's own settings, with
+  `updater.autoUpdateEnabled` and `remoteControlEnabled` both false. It is
+  JSON, not part of `config.toml`, and a missing file means the updater is
+  enabled (review of 1.4; source). It enters the launcher's digest, and the
+  checker fails when it is missing or differs from the managed one (6.3;
+  7.3, check 21). **The server rewrites this file when it runs**: it sets
+  `remoteControlEnabled` and `featureOverrides` and keeps `updater` (review
+  of 1.4; source). So a file that differs is also the sign that a server has
+  run.
 - No other top-level `*.toml`, no `hooks.*` file, no other rules file. The
   `engineer` and `reviewer` profiles and `reference/` are step 2.3.
+- **What is already in `~/.codex` is refused, not removed** (review of 1.4).
+  A `rules/default.rules`, an extra `*.toml` or a `hooks.*` file that was
+  there before the first apply stays where it is: chezmoi does not delete
+  it, and nothing here does. The checker fails on it (7.3, checks 7 and 16)
+  and the launcher refuses on an unlisted `allow` (6.3), each naming the file,
+  and Cramer removes it. Deleting files from his `~/.codex` unasked is not
+  something an apply should do.
 
 **The posture is set explicitly, not left to defaults (review):**
 
 1. **No `sandbox_mode` in any layer**, and no `[sandbox_workspace_write]`.
 2. **The update path is off:** `check_for_update_on_startup = false`. [S1]
-   lists that key as of 2026-12-06; its name in 0.172.0 is unconfirmed, and
-   `codex_tui`, which would read it, is unread. 1.4 **confirms that no update
-   can run unattended** (C3). An update path that can is not a note in the
-   hand-off: it returns to design, and 1.4 does not pass its gate with the
-   question open.
-3. **The daemon (C3).** The question is wider than remote control. What is
-   known, all of it **source**:
+   lists that key as of 2026-12-06, and it is in the schema released with
+   0.172.0: "checks for Codex updates on startup and surfaces update
+   prompts" (observed: `config-schema.json`). 1.4 was to **confirm that no
+   update can run unattended** (C3), and an update path that can was to
+   return to design. **It found one, and here it is** (item 3a). That key
+   only switches off the prompt.
+3. **The daemon (C3).** The question is wider than remote control. What was
+   known when 1.4 started, all of it **source**:
    - `--no-daemon` is "Run without the shared background server, even if it
      is already running". So a plain start may attach to a server the
      launcher never checked.
@@ -1877,6 +2036,55 @@ wrote:
    until then: a config key, if 0.172.0 has one that keeps the daemon off;
    failing that the launcher adds `--no-daemon`, which changes its "arguments
    untouched" contract and so arrives as a launcher change in the 1.5 PR.
+
+   **3a. What step 1.4 and its review found (added in revision 5).** These
+   were passed to me as the review's findings and I have not seen its text.
+   The label on each is the review's: **source** at `rust-v0.172.0`, with
+   **nothing run on a binary**. Where I checked a point myself it says so.
+
+   - **Codex can update itself with nobody asked, outside
+     `check_for_update_on_startup`.** `features.daemon_auto_start` is on by
+     default (review; and source, verbatim: `Stage::Stable`,
+     `default_enabled: true` in `features/src/lib.rs`, at `rust-v0.172.0`
+     and `rust-v0.174.0`). With it on, a plain interactive `codex` starts a
+     detached app-server daemon and an updater, and the updater runs
+     `https://chatgpt.com/codex/install.sh` five minutes after it starts and
+     then every hour. The updater is gated on `updater.autoUpdateEnabled` in
+     `$CODEX_HOME/app-server-daemon/settings.json`, and a missing file means
+     enabled.
+   - **`codex agents` starts the daemon whatever the feature says.**
+   - **A plain start attaches to any daemon already answering on the default
+     socket**, unless the start is one of the excluded forms: `--no-daemon`,
+     `--profile`, `--oss`, `--strict-config`. **That daemon keeps the
+     configuration it was started with.** So the launcher can check the
+     files, find them as managed, and start a session that is served by a
+     process running an older or a different configuration: the digest is
+     defeated.
+   - **What 1.4 ships against it:** `features.daemon_auto_start = false` in
+     the managed configuration, and the managed settings file above with
+     `updater.autoUpdateEnabled: false` and `remoteControlEnabled: false`.
+   - **What that leaves to step 1.5** (the review's requirements; 6.3 and
+     7.3 carry them): the launcher adds `--no-daemon` and refuses `agents`;
+     the settings file enters the digest; the checker fails when the file is
+     missing or differs, when a daemon answers on the default socket, and
+     when `~/.codex/packages/app-server-daemon` exists. By the comment in
+     the configuration 1.4 built, that directory is where a plain start
+     copies the binary to start the daemon from, so the daemon is not a
+     binary the launcher hashed either.
+   - **Not confirmed by the review, kept as unverified:** whether
+     remote-control state is also kept in Codex's SQLite database, in which
+     case the settings file is not the whole of it; and whether on Linux the
+     `**` deny entries are resolved once, by a scan when a command starts,
+     so that a file created or renamed after the scan is not covered (V36
+     tests the consequence).
+
+   **This is a second update channel, and it bears on 6.2 directly.** It
+   fetches and runs OpenAI's installer script on a timer, with no signature
+   check of ours, no delay and no pre-switch check; what that script would
+   install, and where, I have not read (it edits shell profiles and writes
+   an auto-update marker, by [S25]). It stays off under `hold` and under
+   `latest` alike, and the checker treats any sign of it as a failure, not
+   as something to rule on (7.3, check 21).
 4. **`[features]`:** hooks off (nothing uses them in phase 1), memories off.
 5. **`mcp_servers`:** only managed ones. Phase 1 manages none, so the table is
    absent.
@@ -1895,6 +2103,23 @@ exporter, `[hooks]`,
 the network table and both deny tables are written out in each of the three
 profiles and none is left to `extends`; and whether a filesystem key may be
 rooted at `~` is verified before the gate (V29), not assumed.
+
+**More that step 1.4 and its review established (added in revision 5).**
+The same caveat as item 3a: the review's findings as passed to me, **source**
+at `rust-v0.172.0`, nothing run on a binary.
+
+| Finding | What it changes here |
+|---|---|
+| **`~` in a filesystem key is accepted**: `~` and `~/...`, not `~user`. V29 is answered yes from the source | The deny tables keep their `~/` keys. It must still be run (V29, V35). **The keys follow `HOME`**, so a start with another `HOME` has its denies pointing at another directory: the launcher refuses a `HOME` that is not the account's home (6.3) |
+| **A profile can extend only `:read-only` and `:workspace`** | Appendix A already names only those two; the reason is now a fact about Codex and not only caution |
+| **`:workspace` also makes `TMPDIR` and `/tmp` writable** | `envious-write` and `solo` write there too. Nothing in 3.5 assumed otherwise, but "writes in its directory" (phase 1) is not the whole truth, and the write probe of 7.3 expects it |
+| **Pattern entries are deny-read only**, so renaming a denied file may make it readable under a profile that can write: `mv .env x && cat x` under `envious-write` (the review's inference, not run) | A run probe (V36). If it reads, the workspace globs protect a secret from an agent that only reads and not from one that can write in the same tree, and that returns to design |
+| **`shell_environment_policy`: `inherit = "all"` with `include_only`, and `ignore_default_excludes = false`.** The appendix A draft had `inherit = "core"`, which keeps eleven names before `include_only` is read, so the kept list could not have been delivered | Appendix A corrected. What a command really sees is a run probe, with a sentinel exported from the login profile (V37) |
+| **`allow_login_shell` defaults to true** (review; and observed: the 0.172.0 `config-schema.json`, "omitting `login` defaults to using a login shell"). A login shell runs his profile files again, inside the agent's command | An open decision with the conservative default, `false` (N21). The 1.4 files as I read them at 29e5d15 do not set it |
+| **`commit_attribution` is not a key at 0.172.0** (review; and observed: absent from the 0.172.0 `config-schema.json`) | Removed from appendix A. V11 is answered. "No AI attribution" on the Codex side rests on the written rule, and from phase 2 on `crew` writing the commits (section 2) |
+| **No configuration struct rejects unknown keys.** A key Codex does not know is ignored without a word | A key renamed in a newer version **fails open, silently**: the managed file still holds the old name and Codex runs with the default. Under `latest` that is a setting switched off by an upgrade. 7.3, checks 18, 19 and 22 are the answer, and what they leave is in 7.4 |
+| **`includeTemplate`, not `template`, in a modify template**: chezmoi 2.74.1 runs a modify template without the named templates of `.chezmoitemplates/` | The managed config is placed that way. Repo `AGENTS.md` says so on the 1.4 branch |
+| **The `regulated: false` marker, in the Codex wording of the shared rules:** "You never decide this from the marker yourself: for you every repo is regulated unless I say otherwise in the session" (the 1.4 branch, `agent-rules/conventions.md`) | In phase 1 nothing on the Codex side runs the lookup the Claude orchestrator runs (`crew regulated` is step 3.3), and a session that read the marker itself could be told by a file in the repo that it is not regulated. Until 3.3, Cramer's word in the session is the only way a Codex session treats a repo as not regulated |
 
 **Three notes for the 1.4 gate, carried from the last review (added in
 revision 5).** They were passed to me as three phrases and I have not seen
@@ -1921,7 +2146,9 @@ Codex needed: each profile's rendered deny tables equal the secrets list, and
 `extends` names only a built-in base; every file parses; `approval_policy`
 is `on-request` and the reviewer `user`; **no layer contains `sandbox_mode`**; no profile enables the
 network; history, memories, hooks, analytics, feedback, web search and the
-update check are off; the credential store is never `auto`; the environment
+update check are off; **`features.daemon_auto_start` is false, and the
+rendered `app-server-daemon/settings.json` has the updater and remote
+control off and no other key**; the credential store is never `auto`; the environment
 policy is an allowlist and names every always-dropped variable; none of the
 keys in the paragraph above appears; the rendered `~/.codex` holds exactly the
 files listed under "what ships"; the modify template keeps only the
@@ -2135,7 +2362,12 @@ moves to `make codex-selftest`. It is never skipped (review). `~/.codex` is
    a hook runs, and `FAIL` on one that cannot be resolved.
 10. **Remote control.** Find where `app-server daemon enable-remote-control`
     persists its setting, assert it is off, and add that file to the
-    launcher's digest.
+    launcher's digest. **Partly answered by the review of step 1.4:**
+    `remoteControlEnabled` in `~/.codex/app-server-daemon/settings.json`
+    (source), which 1.4 manages and check 21 holds to the managed text.
+    Not confirmed: whether the state is also kept in Codex's SQLite
+    database. 1.5 reads that, and if it is, this check reads the value from
+    there too or the question returns to design.
 11. **Environment.** Confirm `REFUSED_ENVIRONMENT_NAMES` and the prefix against
     the variables the pinned binary reads; nobody has read which those are
     (7.4). The proxy, certificate and log variables are refused from step
@@ -2192,6 +2424,14 @@ design and is not quietly dropped.
     it is acceptable. A feature that is off is not a finding, whatever its
     name. Unverified: what `features list` prints, and that it reflects the
     configuration and not only the built-in defaults.
+    **The other direction, added after the review of step 1.4:** every
+    feature the managed configuration sets (`memories`, `hooks`,
+    `remote_plugin`, `daemon_auto_start` today) must be reported by the
+    binary, in the state the file sets. A managed feature the binary does
+    not list, or lists as on, is **`HELD`** on a release being checked and a
+    `FAIL` on `current`. Codex ignores a key it does not know (7.2), so a
+    feature renamed in a new version would otherwise come back on with the
+    file unchanged; this is the check that sees it.
 19. **The binary accepts the managed configuration.** Run the binary with
     `--strict-config` ("Error out when config.toml contains fields that are
     not recognized by this version of Codex": source, verbatim) in a form
@@ -2207,12 +2447,87 @@ design and is not quietly dropped.
     it does not know taken out in the same commit. Unverified: which
     command form applies `--strict-config` without starting a session, and
     whether an unknown key under `[features]` counts.
+    **This check carries more weight since the review of step 1.4**, which
+    found that without the flag no part of the configuration rejects an
+    unknown key: a renamed key fails open, silently. So the question the
+    review put, how the pre-switch check knows that the managed keys still
+    take effect, has three answers, in order of strength, and a gap:
+    - *The outcome is probed.* The sandbox profiles, the deny tables, the
+      network tables and the environment policy are tested by what a command
+      can and cannot do (the sandbox probes; V35 to V38), whatever the keys
+      are called.
+    - *The binary reports the state.* Features, by check 18.
+    - *The binary rejects what it does not know.* This check, if V31 comes
+      out as the help text says.
+    - *The gap:* the managed keys that carry part of the posture and have
+      no outcome probe and no report:
+      `approval_policy`, `approvals_reviewer`, `default_permissions`,
+      `web_search`, `cli_auth_credentials_store`,
+      `check_for_update_on_startup`, `history.persistence`,
+      `analytics.enabled`, `feedback.enabled`, and `allow_login_shell` if
+      N21 sets it. For these, `--strict-config` is the only automatic
+      check. **If V31 fails, there is none**, and following releases with
+      those keys unwatched is not something I would ship: the fallback is to
+      validate the managed file against the `config-schema.json` of the
+      release being checked, which closes its tables to unknown keys at the
+      top level and in 112 of its 222 definitions at 0.172.0 (observed). That
+      file is a release asset with no signature, so it could only ever be
+      trusted to hold an upgrade, and a tampered one would quietly pass a
+      renamed key. That fallback returns to design and to review before it
+      is built.
+    The profile files (`solo.config.toml`) and the daemon's JSON settings
+    are not `config.toml`. Whether the flag covers a profile file is part
+    of V31; the JSON file is check 21.
 20. **Notices, never a hold.** Written into the record and printed by
     `codex --launcher-status`: flags, subcommands and features the lists
     name that this binary no longer has; a judged word whose help text
     differs from the text stored when it was judged; and, when the binary
     is newer than `SOURCE_READ`, that its hidden items have not been read
     (7.4).
+
+**Checks the review of step 1.4 requires (review, unless marked).** The
+findings behind them are in 7.2; none has been run on a binary.
+
+21. **No second update channel, and no daemon.** `FAIL`, never `HELD`, on
+    any of these, with `--binary` and without:
+    `~/.codex/app-server-daemon/settings.json` is missing, or differs from
+    the managed file in any byte (a missing file means the updater is on;
+    a rewritten one means a server ran and may carry `featureOverrides`);
+    a daemon answers on the default socket; `~/.codex/packages/app-server-daemon`
+    exists. The message for the last two says what to do: stop the server,
+    remove the directory, apply again. 1.5 reads where the default socket is
+    and how to ask it without starting anything. (Design, mine:) when the
+    check runs with `--binary`, it also confirms that the new binary still
+    has `--no-daemon` and still reports `daemon_auto_start` (check 18), so
+    that an upgrade cannot remove either of the launcher's two holds on the
+    daemon without being held.
+22. **Outcome probes on the profiles**, in a temporary directory with
+    decoys, under each permission profile, on Linux and on macOS; each is
+    also a probe in section 9:
+    - A denied path under the home directory cannot be read (V35; this is
+      V29 run, not read).
+    - Under `envious-write`: `mv .env x && cat x` does not print the
+      decoy (V36). The review infers it may: pattern entries deny reading
+      by name, and a profile that can write can rename. If it prints, that
+      returns to design.
+    - `env`, run as an agent command with a sentinel variable exported from
+      the login profile files, does not show the sentinel, and shows only
+      names on the `include_only` list (V37). This is also the evidence for
+      N21.
+    - With the home directory as the workspace, under the `:workspace`
+      base, the `read` extras of `envious-write` (`~/.claude`, `~/.codex`,
+      `~/.config/crew`, `~/.local/bin`, `~/.local/state/codex-launch`) are
+      not writable (V38).
+    - And, since `:workspace` makes them writable, a write to `TMPDIR` and
+      to `/tmp` succeeds and one beside them does not; the probe states
+      this so that the profile's real write set is on record.
+
+    The checker runs all of them with `HOME` set to the account's home and
+    confirms first that the launcher refuses any other (6.3).
+23. **Files that were there before** (7.2): a `rules/default.rules` with an
+    unlisted `allow`, an extra top-level `*.toml` or a `hooks.*` in
+    `~/.codex` that chezmoi does not manage is a `FAIL` under checks 16 and
+    7, as it already was. The checker names the file and removes nothing.
 
 **What does not hold an upgrade, on purpose: a new configuration key
 (N17).** The outline Cramer was given says a person is involved when a
@@ -2245,7 +2560,10 @@ match (D1); the judged approval values; which known flags take a value;
 digest; the record's `surface_sha256` and schema 2, `--launcher-probe-key`
 with a path, `--launcher-status`, and the constants `JUDGED_THROUGH` and
 `SOURCE_READ` in place of the version constant revision 4 planned (6.3);
-`--no-daemon` if that is the daemon's answer (7.2); the wider
+`--no-daemon` added to every start that takes it, `agents` refused, a `HOME`
+that is not the account's home refused, and the daemon's settings file in
+the digest (the review of step 1.4; 6.3); `--strict-config` added too if
+V31 allows and the reviewer agrees (6.3, item 5); the wider
 `default.rules` check (C7; N14). The `AGENTS.md` entry for the
 launcher on the 1.2 branch still lists only `cloud` among the refused
 subcommands and is corrected here.
@@ -2256,7 +2574,11 @@ each reached; no record written on a `HELD` or a `FAIL`, and the `held/`
 file written; a stale record removed; a record with another
 `surface_sha256` refused by the launcher; `--binary` checking a second
 install while `current` and its record stay untouched; the fast tier with a
-record present), and `make codex-selftest` passes on one real machine with a
+record present; a missing, a changed and a rewritten daemon settings file,
+a stand-in daemon answering on the socket and a
+`packages/app-server-daemon` directory each failing; a managed feature the
+stand-in no longer lists; the launcher refusing another `HOME` and adding
+`--no-daemon`), and `make codex-selftest` passes on one real machine with a
 real Codex, which is Cramer's to run. Gate.
 
 #### 7.4 Not verified, what a new version takes, and what no check catches
@@ -2339,7 +2661,11 @@ the gate (6.2, rule 4), and the reviewer does three things there:
    `trailing_var_arg`, `last = true` and `cfg(`, and compared with the same
    search at `SOURCE_READ`. This is the source-reading item of revision 4's
    checklist; it now rides on the ruling. `SOURCE_READ` moves to the new
-   tag in the same change.
+   tag in the same change. The files the review of step 1.4 read to find
+   the daemon and its updater (7.2, item 3a) join that list, and the
+   reading asks the same question again: what starts a server, what makes
+   it update, and which names switch each off. I do not have that file
+   list; step 1.5 takes it from the review and writes it into `SOURCE_READ`.
 3. Reads the release notes for the versions in between, for a change in
    what an existing word does.
 
@@ -2371,6 +2697,8 @@ about a new binary comes from three places: what help prints, what
 | **A known word that now does something else**, or takes a value it did not | Arity is compared (check 1); changed help text is a notice (check 20); the sandbox probes do not depend on the word | A change of meaning with the same help text and the same arity is not seen |
 | **A default that changes without a feature flag**: a new top-level configuration key that is on by default, a changed built-in | The probes test the outcome that matters, not the setting: writes outside, each class of denied read, an outbound connection, the rule table | Behaviour the probes do not exercise: what is sent to OpenAI, what is written under `$CODEX_HOME`, what a background task does |
 | **Behaviour switched on from OpenAI's side** after the check. `features.statsig_gates` appears in 0.174.0, under development and off by default (source, verbatim), and its name says what it is for | The check runs offline, so it cannot see this at all. The sandbox is enforced locally | A session that behaves differently from the binary that was checked. Not specific to `latest`: true of every version, and of Claude Code |
+| **A managed key the new version has renamed or dropped.** Codex ignores a key it does not know, so the setting silently goes back to its default (the review of step 1.4; source) | The outcome probes for the sandbox, the denies, the network and the environment; `features list` for features (check 18); `--strict-config` for everything else (check 19) | If V31 fails, the keys listed under check 19 are unwatched, and that returns to design before `latest` is switched on. A key that keeps its name and changes its meaning is not seen by any of the three |
+| **Codex's own updater, or the daemon, coming back another way**: a new feature, a new settings key, a new subcommand that starts a server | A new feature that is on holds the upgrade (`daemon_updates` in 0.173.0 will); a new visible subcommand holds it; the checker fails on a daemon that answers and on its package directory (check 21) | A new way to start an updater that is behind no feature, shows in no help and leaves neither of those traces. The source reading at each ruling is what looks for it, so it has the same window as a hidden flag |
 | **A new environment variable** the binary reads | The `CODEX_` prefix is refused whole; the others are named | A new variable outside the prefix. Which variables any version reads is still unread (table above) |
 | **A release that is correctly signed and bad**: a compromised workflow, or simply a serious bug | `min_age_days`; `skip`, once somebody knows; the probes | Anything the probes do not exercise and nobody notices in seven days (6.2) |
 | **The help parser misreading the output** | An unparsable line under a known heading is a `FAIL` (check 1); the stand-in tests | A layout change that parses cleanly and hides a flag |
@@ -2422,13 +2750,15 @@ has landed. Step 2.1's gate also settles the `CODEX_*` environment (3.4).
 (`network.domains` [S9], its own review); `git lfs push` in `crew push`;
 `/etc/codex/requirements.toml` (D8); `crew` as an MCP server (M4).
 
-**Next task for craft-engineer:** steps 1.4 (7.2) and the Claude-side `//**/`
-follow-up of 3.5 are being built. Next is 1.5 (7.3), whose PR carries the
-1.2 branch: the checker as a deployed file with `--binary` and three
-results, and the launcher changes listed there. The installer half of 1.7
-(6.2) can be built alongside it against a stand-in checker, and is switched
-on only after V30 and Cramer's commit vouching for the `cosign` pin and the
-signer's identity. Until 1.7 a real version installs only after his
+**Next task for craft-engineer:** step 1.4 (7.2) is built and being amended
+after its review, and the Claude-side `//**/` follow-up of 3.5 is being
+built. Next is 1.5 (7.3), whose PR carries the 1.2 branch: the checker as a
+deployed file with `--binary` and three results, the launcher changes
+listed there, and what the review of step 1.4 requires, the daemon first
+(check 21, `--no-daemon`, the settings file in the digest). The installer
+half of 1.7 (6.2) can be built alongside it against a stand-in checker, and
+is switched on only after V30, V31 and Cramer's commit vouching for the
+`cosign` pin and the signer's identity. Until 1.7 a real version installs only after his
 verification of that version by hand, as built.
 
 ## 8. Decisions
@@ -2454,7 +2784,7 @@ his decisions on that basis, and each is one small gated change to reverse.
 | N12 | Proxy, certificate and log variables in the environment Codex starts with: `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and their lowercase forms, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `RUST_LOG` (the list as the review completed it, C10) | Refused. A proxy or a certificate file puts the traffic in front of someone else, and trace-level logs could write prompts, possibly with PHI, to disk. If Queue's network needs a proxy or a private CA, he says so and those names pass | Step 1.5: `REFUSED_ENVIRONMENT_NAMES` |
 | N13 | `--oss`, `--local-provider`, `--worktree` through the launcher | Refused, all three | Step 1.5: moved from `KNOWN_FLAGS` to `UNJUDGED_FLAGS` |
 | N14 | An `allow` in `~/.codex/rules/default.rules` that is not on the 5.4 list | The launcher refuses to start on one, at every start, and on any statement that is not a plain `prefix_rule(...)` call. The message names the line to delete | Step 1.5: the launcher's check 6 widened; 1.2's tests that launch with an `allow` on `ls` change with it |
-| N15 | The eight subcommands nobody had ruled on | `archive`, `unarchive` and `delete` pass. `app`, `debug`, `migrate-nfs-db`, `migrate-rollouts` and `agents` are refused. **Still to be confirmed against the source at the 1.5 gate**, each placement. These were the reviewer's provisional rulings, and its reasons stand (source): `app` "opens the app installer if missing"; `debug app-server send-message-v2` is refused today only for the word `app-server`, and the hidden `debug clear-memories` deletes state; `agents` waits on the daemon question of 7.2 | Step 1.5: `KNOWN_SUBCOMMANDS` and `REFUSED_SUBCOMMANDS` (7.3, check 2) |
+| N15 | The eight subcommands nobody had ruled on | `archive`, `unarchive` and `delete` pass. `app`, `debug`, `migrate-nfs-db`, `migrate-rollouts` and `agents` are refused. **Still to be confirmed against the source at the 1.5 gate**, each placement. These were the reviewer's provisional rulings, and its reasons stand (source): `app` "opens the app installer if missing"; `debug app-server send-message-v2` is refused today only for the word `app-server`, and the hidden `debug clear-memories` deletes state; `agents` waited on the daemon question of 7.2, which the review of step 1.4 has answered: it starts the daemon whatever the feature says, so it stays refused | Step 1.5: `KNOWN_SUBCOMMANDS` and `REFUSED_SUBCOMMANDS` (7.3, check 2) |
 | N16 | `*.pem` and `*.key` for Claude: the session's tree only, or filesystem-wide | Filesystem-wide (`Read(//**/*.key)`, `Read(//**/*.pem)`). `*.pem` is backed off if it proves noisy; nobody has measured what else it stops a Claude agent reading | The `//**/` follow-up of 3.5, being built; one `claude:` entry each in `agent-secrets.yaml` |
 
 **Assumed, open.** Each is designed to the conservative position unless the
@@ -2474,6 +2804,7 @@ row says otherwise. A different answer is the edit in the last column.
 | N17 (rev 5) | What "a config key nobody has judged" holds an upgrade on. The outline he was given lists "a flag, subcommand, alias, approval value or config key nobody has judged" | **Narrower than the widest reading of that sentence, and his to accept.** Held: a feature that is on under the managed configuration and is not on the judged list, and a managed key the new version rejects (7.3, checks 18 and 19). Not held: a key that is merely new in the schema. The three latest releases add 11, 8 and 17 key paths each (observed), so holding on every one would hold every release, mostly for keys under tables the managed files do not have | Hold on any new key path: the checker also compares the release's `config-schema.json` with a judged list in the repo. That file is not signed, so it would have to be taken from the binary instead, and nobody has checked that the binary can print it |
 | N18 (rev 5) | macOS: the cask moves with no delay, and when a new version is held there is no older one to run (6.2) | The cask as it is, with N11 as decided: after a `brew upgrade` to a version with something unjudged, Codex on the Mac does not start until the ruling is merged. By the evidence in 7.4 that is most upgrades | Step 1.8: the installer adopts the cask's package into `~/.local/share/codex/` after the delay and the check, and the Mac keeps running the last version that passed. A macOS path only he can run for real |
 | N19 (rev 5) | Should the launcher pass only judged words, instead of refusing listed ones? (6.3) | Not in this revision: the launcher stays a denylist, and a new visible flag is caught by holding the upgrade. **I recommend the allowlist**, as its own change with its own review: it is the only thing here that stops a new hidden flag, and the reviewer of revision 4 called it stronger | A rewrite of the launcher's argument check; one-word arguments the launcher does not know go after `--`. Best decided before step 1.5 is built, because 1.5 touches the same function |
+| N21 (rev 5, from the review of step 1.4) | `allow_login_shell`. It defaults to true: the model may ask for a login shell, and a command that does not say gets one (observed: the 0.172.0 schema). A login shell runs his profile files again inside the agent's command, so anything they export or start is back (inferred: the policy builds the environment the shell starts with, and the profile files run after that; V37 tests it) | **`false`**, the conservative position: a command never gets a login shell. Not in the 1.4 files as read at 29e5d15; it lands as one line in the managed configuration, through the gate, in 1.4 if that branch is still open or with 1.5. V37 is the evidence either way | Leave it at Codex's default if tools that only his profile files set up (a `PATH` entry, `mise`) turn out to be missing from agent commands. `PATH` itself is inherited, so I expect little to break, and have not run it |
 | N20 (rev 5) | How far may the running version get ahead of the last reading of hidden items? (7.4) | No limit. The source is read at each ruling, the record and `--launcher-status` say which tag was read, and by the evidence rulings will be frequent | A limit in the checker: a version more than N minor versions past `SOURCE_READ` is held with the finding "hidden items unread". Stricter, and it brings back a human step on a schedule |
 
 ## 9. Risks, probes and the compliance checklist
@@ -2532,6 +2863,20 @@ row says otherwise. A different answer is the edit in the last column.
     installed version running.
 15. **macOS is the weaker half** (6.2): no delay, no signing identity tied to
     the tag, and no version to fall back to unless step 1.8 is built (N18).
+    The cask is an update path outside the launcher.
+16. **Codex can update itself** (7.2, item 3a; 6.2): by default a plain
+    start launches a server whose updater runs OpenAI's installer on a
+    timer. It is held off by a feature key, a settings file, a flag the
+    launcher adds and a refused subcommand, and watched by check 21. All of
+    that is from one reading of the source at one tag, with nothing run,
+    and each name can change in a release the installer follows. Step 1.5
+    confirms each hold on a real binary before the 1.2 and 1.5 PR is relied
+    on.
+17. **Codex ignores configuration keys it does not know** (7.2). Every
+    managed setting is one rename away from its default. Mitigation: the
+    three kinds of check in 7.3, check 19, and `--strict-config` on every
+    start if V31 allows (6.3). If V31 fails this risk is open, and `latest`
+    waits on it.
 
 **Raised with the reviewer, and what is still open**
 
@@ -2550,6 +2895,12 @@ row says otherwise. A different answer is the edit in the last column.
   And the places where what I designed differs from the outline Cramer was
   given: two values, not one, are vouched for by hand (the `cosign` pin and
   the signer's identity, in one commit); and N17.
+- **The review of step 1.4** is recorded in 7.2 from the findings as they
+  were passed on, not from its text; the reviewer should check that record
+  against what it wrote. Two things there are mine and not the review's:
+  `--strict-config` on every start (6.3, item 5), and the fallback of
+  checking the managed file against the release's unsigned schema (7.3,
+  check 19), which I describe and do not adopt.
 
 - The `pushInsteadOf` conflict (3.4, point 3): accepted, with the URL-parsing,
   owner-matching and host-key conditions now in 3.4.
@@ -2577,7 +2928,7 @@ repo, **P2** phase 2, **P3** phase 3.
 | V8 | Size limit on `developer_instructions` (the orchestrator text is about 14 KiB) | - |
 | V9 | Is the Docker socket reachable from the sandbox? | R |
 | V10 | Is a keyring available on his Linux and WSL machines? | R |
-| V11 | `commit_attribution`: seen only in a search-result summary | - |
+| V11 | `commit_attribution`: seen only in a search-result summary. **Answered:** not a key at 0.172.0 (the review of step 1.4, source; absent from the released schema, observed). Removed from the draft | - |
 | V12 | What a syntax error in a `.rules` file does at startup | R |
 | V13 | Under `codex exec --profile engineer`: a workspace write succeeds, a denied read fails, an outbound connection fails. All three. A fallback is not adopted without review | P2 |
 | V14 | **Critical.** Does an `allow` rule match an absolute-path first token and nothing else (not a different path, not the same verb behind `env`, `sh -c`, or a variable assignment)? Is a chain with one unmatched command kept in the sandbox as a whole? | R |
@@ -2593,14 +2944,25 @@ repo, **P2** phase 2, **P3** phase 3.
 | V24 | The Team ID on the cask's binary, cross-checked against another OpenAI-signed app before it is pinned | R on macOS |
 | V25 | From the environment `crew` builds: does a headless `codex` find the login, does `git push` authenticate with the key file and no agent, does `gh` find its token? | P3 |
 | V26 | What does Codex itself write into `config.toml` in an ordinary session besides `[projects]` (a model choice, notices, tooltip counters)? Whatever it writes changes the launcher's digest, so the next start is refused, and the modify template drops it at the next apply. A table to leave out is a named exclusion in both, through the gate | before the 1.2 and 1.5 PR is relied on |
-| V27 | The daemon, in full (7.2, item 3): whether a plain start attaches to a shared server already running; what makes the TUI return the daemon update action; where the start-up mode and `app-server daemon enable-remote-control` keep their setting; the name of the variable that disables remote control; whether any of it can happen without a subcommand the launcher refuses | step 1.4's gate for the four points; step 1.5 for check 10; R |
+| V27 | The daemon, in full (7.2, item 3): whether a plain start attaches to a shared server already running; what makes the TUI return the daemon update action; where the start-up mode and `app-server daemon enable-remote-control` keep their setting; the name of the variable that disables remote control; whether any of it can happen without a subcommand the launcher refuses. **Answered from the source by step 1.4 and its review** (7.2, item 3a): a plain start does attach, a default start launches a server and an updater, and both are held off by configuration. **Still to run on a binary:** that with the managed files and `--no-daemon` no server starts, none is attached to, and no `packages/app-server-daemon` appears after a session; and whether remote-control state is also in the SQLite database | step 1.5, check 21 and check 10; R |
 | V28 | Does the binary accept a bare `--` as the value of a value-taking flag? If it does, flags after it reach Codex unread by the launcher | step 1.5 |
-| V29 | Does a `[permissions.<p>.filesystem]` key rooted at `~` take effect in 0.172.0? [S1] documents "an absolute path or special token". Can a glob deny be rooted there? Answered from the profile parser at the pinned tag or from a `codex sandbox` run, not from the documentation alone. If `~` is not accepted, the template renders absolute paths from the home directory, the Codex rendering then varies by machine, and the parity test compares after that substitution | step 1.4, before its gate; step 1.5's denied-read probes confirm it |
+| V29 | Does a `[permissions.<p>.filesystem]` key rooted at `~` take effect in 0.172.0? [S1] documents "an absolute path or special token". Can a glob deny be rooted there? Answered from the profile parser at the pinned tag or from a `codex sandbox` run, not from the documentation alone. If `~` is not accepted, the template renders absolute paths from the home directory, the Codex rendering then varies by machine, and the parity test compares after that substitution. **Answered yes from the source by the review of step 1.4:** `~` and `~/...` are accepted, `~user` is not. Nothing was run, so it remains a run probe (V35), and since the keys follow `HOME` the launcher refuses another `HOME` (6.3) | step 1.4, before its gate: answered from source; step 1.5's denied-read probes (V35) confirm it |
 | V30 (rev 5) | With `cosign` 3.1.6 at the pinned hash, on a real Codex archive and its bundle, with exactly the flags of 6.2 and an environment built from nothing: does verification pass? Does it fail when the identity names another tag, when the archive is changed by one byte, and when `integratedTime` in the bundle is edited? Does it work from an empty `TUF_ROOT`, and what does it fetch to do so? Is `--new-bundle-format` needed, accepted or rejected for this bundle? | step 1.7, before its gate; it is part of what Cramer's vouching commit rests on |
 | V31 (rev 5) | What `codex features list` prints, whether it reflects the managed configuration, and whether it runs without a login or the network. Which command form applies `--strict-config` and exits without starting a session; its exit status on an unknown key, and whether an unknown key under `[features]` counts | step 1.5: checks 18 and 19 are designed on these and return to design if they come out otherwise |
 | V32 (rev 5) | After a bare `--`, does the binary treat a subcommand's name or a flag as the prompt? The launcher has assumed so since 1.2 and nobody has run it (inferred from clap) | step 1.5 |
 | V33 (rev 5) | macOS: does the cask's package run from a copy under `~/.local/share/codex/`, signature intact, with no path back into the Caskroom? | step 1.8, if it is built |
-| V34 (rev 5) | Does an older Codex start, without `--strict-config`, on a `config.toml` that holds a key only a newer version knows: silently, with a warning, or not at all? It decides how carefully a ruling's configuration key has to be timed (7.3, check 19) | step 1.7 |
+| V34 (rev 5) | Does an older Codex start, without `--strict-config`, on a `config.toml` that holds a key only a newer version knows: silently, with a warning, or not at all? It decides how carefully a ruling's configuration key has to be timed (7.3, check 19). **Silently, by the review of step 1.4's reading of the source** (no struct rejects unknown keys); not run | step 1.7 |
+| V35 (rev 5, from the review of 1.4) | A path the deny tables name under the home directory is unreadable from an agent command, in each of the three profiles, on Linux and on macOS. This is V29 run on a binary | step 1.5, check 22; R |
+| V36 (rev 5, from the review of 1.4) | Under `envious-write`: does `mv .env x && cat x` print the file? Pattern entries are deny-read only, so a rename may open it (the review's inference). Also says whether the Linux `**` denies are a scan made once before the command starts | step 1.5, check 22; R. A yes returns to design |
+| V37 (rev 5, from the review of 1.4) | `env` inside an agent command, with a sentinel exported from the login profile files: is the sentinel there, and is anything there that `include_only` does not name? Run with `allow_login_shell` at its default and at `false` | step 1.5, check 22; R; the evidence for N21 |
+| V38 (rev 5, from the review of 1.4) | With the home directory as the workspace: do the `read` extras of `envious-write` stay unwritable under the `:workspace` base? And are `TMPDIR` and `/tmp` writable, as the source says | step 1.5, check 22; R |
+
+Also unconfirmed, from the review of step 1.4, which could not confirm
+them: whether remote-control state is kept in Codex's SQLite database as
+well as in the daemon's settings file; and whether on Linux a `**` deny is
+resolved by one scan before a command starts (V36 tests what would follow).
+And what `features.daemon_updates`, new in 0.173.0 and on by default, does:
+nobody has read it.
 
 Also unconfirmed: whether custom prompts still exist (the design uses a skill);
 the full `tui.status_line` id list; whether `/etc/codex/requirements.toml` is
@@ -2637,14 +2999,15 @@ approvals_reviewer  = "user"
 default_permissions = "envious-read"     # "envious-lead" from step 3.2
 model_reasoning_effort = "medium"
 project_doc_fallback_filenames = ["CLAUDE.md"]
-commit_attribution  = ""
+# commit_attribution is gone from this draft: it is not a key at 0.172.0 (7.2).
 web_search          = "disabled"
 cli_auth_credentials_store = "keyring"   # rendered "file" where no keyring; never "auto"
-check_for_update_on_startup = false      # confirm the name against the pinned version (7.2)
+check_for_update_on_startup = false      # only the start-up prompt; see daemon_auto_start
+# allow_login_shell = false              # N21: open; not in the 1.4 files as read
 # developer_instructions = """<the orchestrator text, Codex variant (step 3.2)>"""
 # Absent on purpose, and the config test says so (7.2): notify, mcp_servers,
 # model_provider(s), oss_provider, openai_base_url, chatgpt_base_url, an [otel] exporter,
-# [hooks], [plugins], [marketplaces]. The daemon's setting is not settled (7.2).
+# [hooks], [plugins], [marketplaces].
 
 [history]
 persistence = "none"
@@ -2652,7 +3015,9 @@ persistence = "none"
 [features]
 memories = false
 hooks    = false
-remote_plugin = false                    # if the pinned version has it (7.2)
+remote_plugin = false
+daemon_auto_start = false                # on by default; with it on, a plain start
+                                         # launches a server that updates Codex itself (7.2)
 
 [analytics]
 enabled = false
@@ -2661,9 +3026,11 @@ enabled = false
 enabled = false
 
 # Intended result: a command sees the names in include_only and nothing else.
-# Key names and layering to be confirmed (V15); the test asserts the result.
+# inherit was "core" in this draft until step 1.4: "core" keeps eleven names
+# before include_only is read, so most of the list below could never pass (7.2).
+# What a command actually sees is still a run probe (V15, V37).
 [shell_environment_policy]
-inherit = "core"
+inherit = "all"
 ignore_default_excludes = false          # keep Codex's *KEY*, *SECRET*, *TOKEN*
 include_only = ["HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_*",
   "TERM", "TMPDIR", "TZ", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
@@ -2689,9 +3056,9 @@ enabled = false
 [permissions.envious-read.filesystem]
 # rendered from .chezmoidata/agent-secrets.yaml, identical in all three profiles
 # and written out in each: no deny is left to `extends` (see below).
-# Keys rooted at ~ are unverified (V29): the config reference documents "an
-# absolute path or special token". If ~ is not accepted, the template renders
-# absolute paths from the home directory instead.
+# Keys rooted at ~ are accepted at 0.172.0 by the 1.4 review's reading of the
+# source ("~" and "~/...", not "~user"); not yet run on a binary (V29). They
+# follow HOME, so the launcher has to hold HOME to the account's home (6.3).
 "~/.ssh" = "deny"
 "~/.gnupg" = "deny"
 "~/.aws" = "deny"
@@ -2748,7 +3115,13 @@ run under each profile.
 assumption.** The engineer on step 1.3 could not establish from the config
 reference that a filesystem key may start with `~`; it documents "an absolute
 path or special token" [S1]. Every `"~/..."` key in this draft depends on the
-answer.
+answer. **Answered yes from the source by the review of step 1.4** (7.2); it
+stays a run probe until a denied home path has been shown unreadable on a
+binary, in each profile and on each system (V29, V35).
+
+The file step 1.4 built is `.chezmoitemplates/codex/config.toml` on
+`agent/craft-engineer/codex-managed-config`; where it and this draft differ,
+the built file is the one that was reviewed.
 
 A role profile, `~/.codex/engineer.config.toml`:
 
