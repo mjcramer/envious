@@ -4,7 +4,11 @@
 #
 # crew:                 {{ include "dot_claude/bin/executable_crew" | sha256sum }}
 # settings.json:        {{ include "dot_claude/settings.json" | sha256sum }}
-# CLAUDE.md:            {{ include "dot_claude/CLAUDE.md" | sha256sum }}
+# CLAUDE.md.tmpl:       {{ include "dot_claude/CLAUDE.md.tmpl" | sha256sum }}
+#   restrictions.md:    {{ include ".chezmoitemplates/agent-rules/restrictions.md" | sha256sum }}
+#   hard-rules.md:      {{ include ".chezmoitemplates/agent-rules/hard-rules.md" | sha256sum }}
+#   conventions.md:     {{ include ".chezmoitemplates/agent-rules/conventions.md" | sha256sum }}
+#   formatting.md:      {{ include ".chezmoitemplates/agent-rules/formatting.md" | sha256sum }}
 set -uo pipefail
 
 CLAUDE_DIR="{{ .chezmoi.homeDir }}/.claude"

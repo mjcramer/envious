@@ -1,0 +1,2 @@
+- **Lead with the conclusion.** Findings first, then reasoning. Do not make me read to the end to find out what you did or what you found.
+- Be concise. Long is not the same as thorough.
