@@ -34,11 +34,14 @@ C1 to C4 are in; step 1.5 once C5 to C10 are.
 Group A (A1 to A8) has to be in this document before step 1.5 is built, and
 Cramer has to have answered N19. Group B (B1 to B7) has to be in before the
 step-1.7 gate, and `latest` waits on V30 and V31 besides. Both groups are
-applied in the review pass listed below; **that pass has not been
-reviewed.** The `latest` change itself asks nothing new of step 1.4.
-Section 7.2 does change, to record what step 1.4 built and what its review
-found, and one of the review's changes (A5) is a line for the step-1.4
-branch.
+applied in the review pass listed below. **That pass was re-reviewed at
+c0279bf: all of A and B confirmed, with four small amendments, R1 to R4,
+and three build notes**, applied in the second table below; the
+amendments themselves have not been reviewed. The `latest` change itself
+asks nothing new of step 1.4. Section 7.2 does change, to record what
+step 1.4 built and what its review found, and one of the review's changes
+(A5) is a line for step 1.4's files, which by the reviewer's ruling
+arrives on a follow-up branch through the gate.
 
 ## Review pass on revision 5
 
@@ -75,6 +78,24 @@ text says so at the place: the second half of A6 (a failed candidate is
 checked again at each interval), B5 (a version on `skip` that is installed
 is moved off, or refused, where the review asked only that the behaviour
 be stated), and the alternatives to a pinned `--trusted-root` under V30.
+The re-review accepted all three.
+
+From the re-review at c0279bf:
+
+| # | What | Where |
+|---|---|---|
+| R1 | Allowlist launcher only: a detached flag value that equals a command word refuses, and the message says to write `--flag=value`. It keeps the cushion the denylist has when the launcher's arity and the binary's differ | 6.3.1, walk rules 2 and 3 |
+| R2 | The judged help texts are in the repo beside their digests, with a test that recomputes the digests; `JUDGED_HELP` and the judged approval values are in the floor's *passes* half in both variants; `tests/golden/codex/` is a gate trigger; the first ruling that records the digests is part of the 1.5 PR | 7.3, check 1 and "done when"; 6.2, rule 6; 6.3.1; 7 |
+| R3 | Which install results make `selftest-codex` exit 1: integrity failures do; unreachable, too young, held and an unvouched `cosign` do not | 6.2; 7.3 |
+| R4 | "A running server keeps the configuration it started with" is labelled unverified in the summary table too | "From the security review of step 1.4", below |
+| - | Build notes, not conditions: word-like means ASCII; what an empty token is; no second `--no-daemon` | 6.3.1 |
+| - | The reviewer's ruling on the two lines owed to step 1.4's files | 7, "Next task" |
+
+Two places in R3 go past the reviewer's words, and say so here: the table
+in 6.2 names every result, so `withdrawn` and `skipped` are placed with
+the results that do not exit 1 and a malformed pin with those that do; and
+a network fault inside `cosign` is recorded as `unverified`, not as
+`unreachable`, because the installer cannot tell it from a refusal.
 
 ## What changed in revision 5
 
@@ -2294,7 +2315,7 @@ halves:
 
 | Half | Denylist | Allowlist |
 |---|---|---|
-| **Refuses**: a line removed lets something pass | Every refused and unjudged flag, subcommand and verb; the refused environment names and prefix | The refused environment names and prefix only. No list of words decides a refusal any more, so none is held here |
+| **Refuses**: a line removed lets something pass | Every refused and unjudged flag, subcommand and verb; the refused environment names and prefix | The refused environment names and prefix, and the words of `REFUSED_REASONS`. That list no longer decides whether a command word passes, but since R1 it decides, with `ALLOWED`, which detached flag values refuse, so a word removed from it lets one through |
 | **Passes**: a line added lets something pass | The `-c` keys, the environment exceptions, `JUDGED_FEATURES_ON`, `MANAGED_KEY_VERSIONS`, the judged approval values and `JUDGED_HELP` (R2) | The same, **plus the whole of `ALLOWED`**: this half is now a ceiling on everything the launcher will pass |
 
 In the denylist variant the dangerous change is a deletion, which is easy
