@@ -1251,15 +1251,33 @@ wrote:
 
 1. **No `sandbox_mode` in any layer**, and no `[sandbox_workspace_write]`.
 2. **The update path is off:** `check_for_update_on_startup = false`. [S1]
-   lists that key as of 2026-12-06; confirm the name against 0.172.0.
-   `cli/src/main.rs` also has a daemon update handoff that nobody has read
-   (7.4): 1.4 reads it and either shows it cannot run unattended or says so.
-3. **The daemon.** Either every start runs `--no-daemon`, or the daemon's
-   persisted setting is chezmoi-managed with remote control off. **Not
-   settled:** nobody has read what the daemon persists or where. 1.4 reads
-   that at the pinned tag and brings one of the two to its gate. Assumed until
-   then: a config key, if 0.172.0 has one that keeps the daemon off; failing
-   that the launcher adds `--no-daemon`, which changes its "arguments
+   lists that key as of 2026-12-06; its name in 0.172.0 is unconfirmed, and
+   `codex_tui`, which would read it, is unread. 1.4 **confirms that no update
+   can run unattended** (C3). An update path that can is not a note in the
+   hand-off: it returns to design, and 1.4 does not pass its gate with the
+   question open.
+3. **The daemon (C3).** The question is wider than remote control. What is
+   known, all of it **source**:
+   - `--no-daemon` is "Run without the shared background server, even if it
+     is already running". So a plain start may attach to a server the
+     launcher never checked.
+   - `handle_app_exit` runs an update action after the TUI exits when the TUI
+     returns `UpdateAction::Daemon`. What makes it return that is in
+     `codex_tui`, unread.
+   - Without `--remote-control`, the start-up mode is resolved from a
+     persisted setting.
+   - An environment variable disables remote control. Its name is not known;
+     if it begins `CODEX_`, the launcher refuses it today.
+
+   1.4 reads the source at the pinned tag and brings to its gate an answer
+   that **covers all four points**: whether a start attaches to a running
+   server, and what that server was started with; what triggers the daemon
+   update action; where the start-up mode is kept and how it is held off; the
+   variable's name, and whether the launcher has to let it through. The two
+   acceptable shapes are the reviewer's: every start runs `--no-daemon`, or
+   the persisted setting is chezmoi-managed with remote control off. Assumed
+   until then: a config key, if 0.172.0 has one that keeps the daemon off;
+   failing that the launcher adds `--no-daemon`, which changes its "arguments
    untouched" contract and so arrives as a launcher change in the 1.5 PR.
 4. **`[features]`:** hooks off (nothing uses them in phase 1), memories off.
 5. **`mcp_servers`:** only managed ones. Phase 1 manages none, so the table is
@@ -1420,7 +1438,8 @@ version bump.**
 
 | Not verified | Why it matters |
 |---|---|
-| `cli/src/main.rs` beyond its first 100,000 characters, including the daemon's update handoff | An unread subcommand, flag or unattended update |
+| `cli/src/main.rs` beyond its first 100,000 characters | An unread subcommand or flag |
+| `codex_tui`: the daemon attach, what triggers the update action, the name of `check_for_update_on_startup` | An unattended update, or a session attached to a server nobody checked. Step 1.4 closes this one, not 1.5 (7.2) |
 | The argument structs of every subcommand but `exec` | A flag of `review`, `resume`, `mcp` and the rest that nobody judged |
 | Everything hidden: `tcp-tunnel`, `git-credential`, `execpolicy`, `responses-api-proxy`, `app-server --remote-control` are the known ones | Help cannot show hidden items, so the help comparison cannot catch a new one. **Reading the source is a manual step** |
 | The values of `ApprovalModeCliArg` | `--ask-for-approval` is passed with any value |
@@ -1590,7 +1609,7 @@ repo, **P2** phase 2, **P3** phase 3.
 | V24 | The Team ID on the cask's binary, cross-checked against another OpenAI-signed app before it is pinned | R on macOS |
 | V25 | From the environment `crew` builds: does a headless `codex` find the login, does `git push` authenticate with the key file and no agent, does `gh` find its token? | P3 |
 | V26 | What does Codex itself write into `config.toml` in an ordinary session besides `[projects]` (a model choice, notices, tooltip counters)? Whatever it writes changes the launcher's digest, so the next start is refused, and the modify template drops it at the next apply. A table to leave out is a named exclusion in both, through the gate | before the 1.2 and 1.5 PR is relied on |
-| V27 | Where `app-server daemon enable-remote-control` keeps its setting; what the daemon's update handoff does; whether either can happen without a subcommand the launcher refuses | R |
+| V27 | The daemon, in full (7.2, item 3): whether a plain start attaches to a shared server already running; what makes the TUI return the daemon update action; where the start-up mode and `app-server daemon enable-remote-control` keep their setting; the name of the variable that disables remote control; whether any of it can happen without a subcommand the launcher refuses | step 1.4's gate for the four points; step 1.5 for check 10; R |
 | V28 | Does the binary accept a bare `--` as the value of a value-taking flag? If it does, flags after it reach Codex unread by the launcher | step 1.5 |
 
 Also unconfirmed: whether custom prompts still exist (the design uses a skill);
