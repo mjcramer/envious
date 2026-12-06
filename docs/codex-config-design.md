@@ -1424,10 +1424,15 @@ managed files (3.8). `~/.codex` is 0700.
    (N15). The self-test `FAIL`s on a subcommand help shows that is in none of
    the three sets. Refusing more words by position costs the usual false
    positive: a one-word prompt such as `delete` has to go after `--`.
-3. **Abbreviations and aliases.** Probe that the binary rejects an abbreviated
-   long flag (`--dangerously-bypass`) and an abbreviated subcommand, and that
-   the aliases help shows are exactly `yolo`, `not-so-yolo`,
-   `experimental-json`, `cloud-tasks`, `e` and `a`.
+3. **Abbreviations and aliases (C10).** Probe that the binary rejects an
+   abbreviated long flag (`--dangerously-bypass`) and an abbreviated
+   subcommand. Aliases come in two kinds. `e` and `a` are the only visible
+   ones (source), and the self-test checks that help shows exactly those.
+   `yolo`, `not-so-yolo`, `experimental-json` and `cloud-tasks` are hidden
+   (source), so help cannot show that the list is complete: that is a
+   source-reading item at every bump (7.4). The same reading covers the
+   hidden `--permissions-profile` alias and `-P` on `codex sandbox` (source),
+   which are in none of the launcher's sets today.
 4. **Short flags (design, from a finding in the review).** The review found no
    short flag that takes no value, which is why a bundle cannot hide `-s` or
    `-c`. Keep it true: `FAIL` on a short flag that takes no value, other than
@@ -1456,8 +1461,9 @@ managed files (3.8). `~/.codex` is 0700.
     persists its setting, assert it is off, and add that file to the
     launcher's digest.
 11. **Environment.** Confirm `REFUSED_ENVIRONMENT_NAMES` and the prefix against
-    the variables the pinned binary reads. `HTTPS_PROXY`, `ALL_PROXY`,
-    `SSL_CERT_FILE` and `RUST_LOG` are N12.
+    the variables the pinned binary reads; nobody has read which those are
+    (7.4). The proxy, certificate and log variables are N12 (C10).
+    `OPENAI_API_KEY` passes today and is judged under N1.
 12. **`tui.*` keys.** The `-c` allowlist passes every `tui.*` key. Enumerate
     them for the pinned version and `FAIL` if any runs a command or names a
     URL; the allowlist then has to name the safe keys. In [S1] as of
@@ -1587,7 +1593,7 @@ answer is the edit in the last column.
 |---|---|---|---|
 | D4 | Plain `codex` in his checkout: read-only lead, or workspace-write | Read-only | One line: `default_permissions`. Section 5.8 |
 | D7 | Linux install | Held at a hand-verified version now; "latest" at least 7 days old, signature mandatory, after V16 | `packages.codex.mode`, `min_age_days`. Dropping the signature requirement is not offered |
-| N1 | Which sign-in Codex uses for Queue work | Unknown. **Blocks use on regulated repos, not the build**; probes use scratch repos and synthetic data | The compliance checklist in section 9 |
+| N1 | Which sign-in Codex uses for Queue work | Unknown. **Blocks use on regulated repos, not the build**; probes use scratch repos and synthetic data. His answer also settles whether `OPENAI_API_KEY`, which the launcher passes today, and `CODEX_API_KEY`, which it refuses, belong in the environment (3.4; C10) | The compliance checklist in section 9 |
 | N2 | `crew push`: prompt or allow | `prompt`. The flip is his own edit to `envious.rules` | One word in one rule |
 | N3 | PRs | Every PR is a prompt | `crew pr` to `allow`, with the yes asked in conversation as on the Claude side |
 | N4 | May the lead waive the gate | Not in a regulated repo: every branch is reviewed. A recorded waiver only where the repo is marked not regulated | One condition in `crew integrate` |
@@ -1598,7 +1604,7 @@ answer is the edit in the last column.
 | N9 (rev 4) | `codex mcp logout <name>` through the launcher | **Not at the conservative position:** as built it passes. It removes a stored MCP credential and adds nothing, and the reviews ruled only on `mcp add`, `remove` and `login`. The stricter answer is to refuse it, since phase 1 manages no MCP server. The built behaviour stands until he answers | One word in `REFUSED_VERBS` and one test line, through the gate |
 | N10 (rev 4) | Which Codex version he verifies and holds | 0.172.0: it is the pin, the launcher's lists were read from its source, and it was the newest stable release at least 7 days old on 2026-12-05. Nothing installs on Linux until he has verified one | Another version is a version bump (7.4) |
 | N11 (rev 4) | macOS runs the cask's version, which Homebrew moves; the launcher's lists and the source reading are for one version | The self-test fails when the binary's version is not the one the lists were read from (7.3, check 14). After a `brew upgrade`, Codex on the Mac refuses to start until the version-bump steps are done for that version. If the cask is already past 0.172.0, that is the state right after the merge | Rely on the help comparison alone on macOS and accept that hidden items are unread for that version; or install the held release on macOS as on Linux, a new installer path with its own review |
-| N12 (rev 4) | `HTTPS_PROXY`, `ALL_PROXY`, `SSL_CERT_FILE`, `RUST_LOG` in the environment Codex starts with | Refused: step 1.5 adds the four names to `REFUSED_ENVIRONMENT_NAMES`. A proxy or a certificate file puts the traffic in front of someone else, and trace-level logs could write prompts, possibly with PHI, to disk | If Queue's network needs a proxy or a private CA, he says so and those names pass; `RUST_LOG` could pass at `info` and above |
+| N12 (rev 4) | Proxy, certificate and log variables in the environment Codex starts with: `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and their lowercase forms, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `RUST_LOG` (the list as the review completed it, C10) | Refused: step 1.5 adds these names to `REFUSED_ENVIRONMENT_NAMES`. A proxy or a certificate file puts the traffic in front of someone else, and trace-level logs could write prompts, possibly with PHI, to disk | If Queue's network needs a proxy or a private CA, he says so and those names pass; `RUST_LOG` could pass at `info` and above |
 | N13 (rev 4, from the review) | `--oss`, `--local-provider`, `--worktree` through the launcher | Refused, all three, in phase 1: step 1.5 moves them from `KNOWN_FLAGS` to `UNJUDGED_FLAGS`. The first two send requests to another provider; the third has Codex write `.git` itself and run somewhere the project check did not look (source for what the flags do). They pass today | He names the one he wants; it goes back to `KNOWN_FLAGS` with its reason, through the gate. `--worktree` would also need the project check to follow it |
 | N14 (rev 4, from the review) | Does the launcher refuse, at every start, any `allow` in `~/.codex/rules/default.rules` that is not on the 5.4 list? Today it refuses only the dangerous first words of 6.3; the self-test will fail on any (7.3, check 16) | Refuse: step 1.5 widens the launcher's check 6 to any `allow`, and to any statement that is not a plain `prefix_rule(...)` call. An "always allow" answered in the TUI then stops the next start, and the message names the line to delete. 1.2's tests that launch with an `allow` on `ls` change with it | Leave the launcher as built and rely on the self-test: an unlisted `allow` then runs unsandboxed until the next apply |
 | N15 (rev 4, from the review) | The eight subcommands nobody ruled on: `agents`, `app`, `archive`, `unarchive`, `delete`, `debug`, `migrate-rollouts`, `migrate-nfs-db`. All pass today | Refused until ruled (7.3, check 2). The reviewer's provisional rulings, which the 1.5 gate confirms against the source (all of this is source): refuse `app` (it "opens the app installer if missing"), `debug` (`debug app-server send-message-v2` is refused today only for the word `app-server`, and the hidden `debug clear-memories` deletes state), `migrate-nfs-db` and `migrate-rollouts`; refuse `agents` until the daemon question of 7.2 is answered; `archive`, `unarchive` and `delete` can pass once confirmed | He wants one of the refused ones: it is ruled on at the gate and moves to `KNOWN_SUBCOMMANDS` |
