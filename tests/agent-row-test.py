@@ -28,6 +28,10 @@ The contract, as properties:
              that setting ran is gone from the source and listed for removal
              from machines that already have it
 
+settings.json is a template in the source (dot_claude/settings.json.tmpl), so
+"wired" reads it as chezmoi renders it. Without chezmoi on PATH that half of
+"wired" is skipped with a notice.
+
 Run:  tests/agent-row-test.py
 """
 
@@ -40,7 +44,7 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MOD = os.path.join(REPO, "dot_claude", "mods", "agent-row")
-SETTINGS = os.path.join(REPO, "dot_claude", "settings.json")
+SETTINGS = os.path.join(REPO, "dot_claude", "settings.json.tmpl")
 REMOVE = os.path.join(REPO, ".chezmoiremove")
 OLD_SCRIPT = os.path.join(REPO, "dot_claude", "executable_subagent-statusline.sh")
 
@@ -133,9 +137,19 @@ def behaves_suite(staged):
             % (p.returncode, "\n".join(failed), p.stderr))
 
 
-def wired_suite():
-    with open(SETTINGS) as fh:
-        settings = json.load(fh)
+def settings_suite():
+    """The half of "wired" that reads ~/.claude/settings.json as chezmoi renders it."""
+    if not shutil.which("chezmoi"):
+        print("  skip  chezmoi not on PATH: settings.json not rendered, its "
+              "wiring not checked")
+        return
+    with open(SETTINGS) as src:
+        p = subprocess.run(["chezmoi", "execute-template", "--source", REPO],
+                           stdin=src, check=False, capture_output=True, text=True)
+    if p.returncode != 0:
+        bad("chezmoi did not render settings.json: %s" % p.stderr.strip())
+        return
+    settings = json.loads(p.stdout)
 
     dirs = settings.get("env", {}).get("CLAUDE_CODE_PLUGIN_DIRS", "")
     if DEPLOYED in dirs.split(os.pathsep):
@@ -149,6 +163,10 @@ def wired_suite():
             % (settings["subagentStatusLine"],))
     else:
         ok("settings.json no longer sets subagentStatusLine")
+
+
+def wired_suite():
+    settings_suite()
 
     if os.path.exists(OLD_SCRIPT):
         bad("%s is still in the source" % os.path.relpath(OLD_SCRIPT, REPO))

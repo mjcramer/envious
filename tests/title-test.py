@@ -33,7 +33,9 @@ The contract, as properties:
   renders    with chezmoi on PATH, the partial gives this OS/arch's interpreter
              and the rendered file runs as deployed, by its own shebang
   wired      settings.json calls ~/.claude/hooks/title.py directly on all four
-             events and nothing still names title.sh
+             events and nothing still names title.sh. settings.json is a
+             template in the source, so this reads it as chezmoi renders it
+             and is skipped with a notice without chezmoi on PATH
 
 Run:  tests/title-test.py
 """
@@ -51,7 +53,7 @@ import tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO, "dot_claude", "hooks", "executable_title.py.tmpl")
 PARTIAL = os.path.join(REPO, ".chezmoitemplates", "python-shebang")
-SETTINGS = os.path.join(REPO, "dot_claude", "settings.json")
+SETTINGS = os.path.join(REPO, "dot_claude", "settings.json.tmpl")
 EVENTS = ("SessionStart", "UserPromptSubmit", "Stop", "CwdChanged")
 
 failures = 0
@@ -394,8 +396,16 @@ def renders_suite():
 
 
 def wired_suite():
-    with open(SETTINGS) as fh:
-        text = fh.read()
+    if not shutil.which("chezmoi"):
+        print("  skip  chezmoi not on PATH: settings.json not rendered, its wiring not checked")
+        return
+    with open(SETTINGS) as src:
+        p = subprocess.run(["chezmoi", "execute-template", "--source", REPO],
+                           stdin=src, check=False, capture_output=True, text=True)
+    if p.returncode != 0:
+        bad("chezmoi did not render settings.json: %s" % p.stderr.strip())
+        return
+    text = p.stdout
     hooks = json.loads(text).get("hooks", {})
     for ev in EVENTS:
         commands = [h.get("command") for m in hooks.get(ev, []) for h in m.get("hooks", [])]

@@ -3,7 +3,7 @@
 # files below change (the hashes make this script's content — and therefore its run — change).
 #
 # crew:                 {{ include "dot_claude/bin/executable_crew" | sha256sum }}
-# settings.json:        {{ include "dot_claude/settings.json" | sha256sum }}
+# settings.json.tmpl:   {{ include "dot_claude/settings.json.tmpl" | sha256sum }}
 # CLAUDE.md.tmpl:       {{ include "dot_claude/CLAUDE.md.tmpl" | sha256sum }}
 #   restrictions.md:    {{ include ".chezmoitemplates/agent-rules/restrictions.md" | sha256sum }}
 #   hard-rules.md:      {{ include ".chezmoitemplates/agent-rules/hard-rules.md" | sha256sum }}
