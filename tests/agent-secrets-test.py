@@ -47,9 +47,10 @@ The contract, as properties:
              reviewer sees it. Regenerate it with the command below and read
              the diff
   sole       agent_secrets is defined in agent-secrets.yaml and nowhere else
-             in the source: chezmoi merges every file under .chezmoidata and
-             the data of .chezmoi.toml.tmpl over it, and a list replaces a
-             list whole, so a second definition would quietly swap the denies
+             in the source: chezmoi merges every file under .chezmoidata, at
+             any depth, a .chezmoidata.<format> file beside it and the data of
+             the config template over it, and a list replaces a list whole, so
+             a second definition would quietly swap the denies
   guards     the Edit deny on crew's records under .git/crew is there
   keeps      no Read deny covers ~/.claude/projects: Claude's agents re-read
              their transcripts there after a context compaction
@@ -108,7 +109,7 @@ TARGET = os.path.join(".claude", "settings.json")
 FLOOR = os.path.join(REPO, "tests", "golden", "claude", "settings-deny-floor.json")
 SELFTEST = os.path.join(".chezmoiscripts", "run_onchange_after_claude-agent-team-selftest.sh.tmpl")
 DATA_DIR = ".chezmoidata"
-CONFIG_TEMPLATE = ".chezmoi.toml.tmpl"
+CONFIG_TEMPLATE = re.compile(r"\.chezmoi\.[a-z]+\.tmpl")      # .chezmoi.toml.tmpl, or .yaml, .json, ...
 CODEX_DIR = "private_dot_codex"
 CODEX_PARTIAL = "codex/config.toml"
 
@@ -437,12 +438,18 @@ def floor_problems(source):
 
 
 def sole_problems(source):
-    """Other places in the source that define agent_secrets. Static: no render."""
-    others = [os.path.join(DATA_DIR, f) for f in sorted(os.listdir(os.path.join(source, DATA_DIR)))
-              if os.path.join(DATA_DIR, f) != DATA]
-    others.append(CONFIG_TEMPLATE)
+    """Other places in the source that define agent_secrets. Static: no render.
+
+    chezmoi takes data from every file under .chezmoidata/ at any depth, from a
+    .chezmoidata.<format> file beside that directory, and from the config
+    template in whichever format it is written (seen with chezmoi 2.74.1).
+    """
+    others = {os.path.relpath(os.path.join(folder, f), source)
+              for folder, _, files in os.walk(os.path.join(source, DATA_DIR)) for f in files}
+    others |= {f for f in os.listdir(source)
+               if f.startswith(DATA_DIR + ".") or CONFIG_TEMPLATE.fullmatch(f)}
     return ["%s mentions agent_secrets; %s is the only place the list may be defined" % (f, DATA)
-            for f in others
+            for f in sorted(others - {DATA})
             if os.path.isfile(os.path.join(source, f)) and "agent_secrets" in read_text(os.path.join(source, f))]
 
 
@@ -737,14 +744,17 @@ def bites_suite():
     def before_denies(inserted):
         return lambda text: text.replace("{{ template ", inserted + "{{ template ", 1)
 
-    def second_data_file(root):
-        # Sorts after agent-secrets.yaml, so chezmoi lets it win. It keeps the
-        # rules the list had before this suite existed and drops the rest.
-        with open(os.path.join(root, DATA_DIR, "zz-local.yaml"), "w", encoding="utf-8") as fh:
-            fh.write('agent_secrets:\n  home:\n'
-                     '    - { path: "~/.ssh", dir: true, claude: ["Read(**/.ssh/**)"] }\n'
-                     '    - { path: "~/.aws/credentials" }\n'
-                     '    - { path: "~/.kube/config" }\n')
+    def second_data_file(relpath):
+        # It keeps the rules the list had before this suite existed and drops
+        # the rest.
+        def mutate(root):
+            os.makedirs(os.path.dirname(os.path.join(root, relpath)), exist_ok=True)
+            with open(os.path.join(root, relpath), "w", encoding="utf-8") as fh:
+                fh.write('agent_secrets:\n  home:\n'
+                         '    - { path: "~/.ssh", dir: true, claude: ["Read(**/.ssh/**)"] }\n'
+                         '    - { path: "~/.aws/credentials" }\n'
+                         '    - { path: "~/.kube/config" }\n')
+        return mutate
 
     # (what was done, the mutation, the checks that must object)
     cases = [
@@ -756,8 +766,15 @@ def bites_suite():
          [floor_problems]),
         ("an entry added without its line in the floor",
          rewrite(DATA, with_entry('{ path: "~/.x" }')), [floor_problems]),
+        # Sorts after agent-secrets.yaml, so chezmoi lets it win.
         ("a second data file redefining the home paths",
-         second_data_file, [floor_problems, sole_problems]),
+         second_data_file(os.path.join(DATA_DIR, "zz-local.yaml")), [floor_problems, sole_problems]),
+        ("a second data file in a subdirectory",
+         second_data_file(os.path.join(DATA_DIR, "zz", "local.yaml")), [floor_problems, sole_problems]),
+        ("a second data file beside the data directory",
+         second_data_file(DATA_DIR + ".yaml"), [sole_problems]),
+        ("a config template that defines the list, in YAML",
+         second_data_file(".chezmoi.yaml.tmpl"), [sole_problems]),
         ("an entry with claude: rules kept to Codex",
          rewrite(DATA, lambda t: t.replace('{ path: "~/.ssh", dir: true,',
                                            '{ path: "~/.ssh", dir: true, tools: [codex],', 1)),
@@ -782,8 +799,7 @@ def bites_suite():
         # NotebookEdit sorts between the Edit and the Read rules, where this
         # lands, so it is the negation and not the order that is objected to.
         ("a negated deny in the template",
-         rewrite(TEMPLATE, before_denies('      "NotebookEdit(!~/.x)",\n')), [valid_problems]),
-        ("a partial that renders nothing for an empty list",
+         rewrite(TEMPLATE, before_denies('      "NotebookEdit(!~/.x)",\n')), [valid_problems]),        ("a partial that renders nothing for an empty list",
          rewrite(PARTIAL, lambda t: t.replace("{{- if not $denies -}}", "{{- if false -}}", 1)),
          [refuses_problems]),
         ("a deny from the floor deleted from the template",
