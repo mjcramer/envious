@@ -20,10 +20,13 @@ Step 1.2 was reviewed at 100ad46 and again at f964dd9, **APPROVE WITH CHANGES**
 both times. 84e700b applies the one change the second review required; it has
 had no whole-branch review, and gets one at the step-1.5 gate.
 Revision 4 was reviewed at 59f0ccd: **APPROVE WITH CHANGES**, with ten
-required changes, C1 to C10, which this text now carries. The reviewer's
-conditions on the order of work: step 1.3 can start; step 1.4 starts once C1
-to C4 are in this document; step 1.5 once C5 to C10 are; and this delta goes
-back to the reviewer first.
+required changes, C1 to C10, which this text now carries. The reviewer then
+passed that delta at ce8a87e with two corrections, D1 and D2, which are
+applied below together with what building and reviewing step 1.3 found.
+**Those final corrections have not been reviewed, and no further review pass
+is planned for them.** The reviewer's conditions on the order of work, all
+now met by this document: step 1.3 can start; step 1.4 once C1 to C4 are in;
+step 1.5 once C5 to C10 are.
 
 ## What changed in revision 4
 
@@ -65,6 +68,17 @@ change and the self-test's name were accepted as written. Applied:
 Also folded in, each marked **(review, recommended)**: S1, S2, S4, S5, S6, S7,
 S8 and the first half of S3. Statements about Codex now carry the reviewer's
 evidence labels (section 7). New open decisions: N13, N14, N15.
+
+**Final corrections (same revision, after the reviewer passed the delta at
+ce8a87e).** Not reviewed.
+
+| Source | What | Where |
+|---|---|---|
+| D1, re-review | A second home that copies the managed files starts on `~/.codex`'s record. The 1.5 launcher change refuses a `CODEX_HOME` that does not resolve to the default home | 6.3, 7.3 |
+| D2, re-review | The provenance test needs both halves: first-parent non-merge commit, and his author and committer addresses | 6.2 |
+| Re-review, not conditions | Check 2 also compares the verbs under allowed subcommands; `help` and `execpolicy` are provisional; more source recorded as read; the `agent-secrets.yaml` trigger is applied by hand until 1.5 | 7.3 check 2, 7.4, 6.2 |
+| Step 1.3 | `settings.json` is a template rendering 59 `Read(...)` denies from the list, on every OS; the deny floor is the whole deny list, held by equality; both spellings of the `.git/crew` guard; matcher facts with their evidence; the Claude workspace globs are scoped to the session's tree (follow-up before 1.5; N16) | 3.5, 3.8, 7.1 |
+| Step 1.3 | The deny tables are written out in every Codex profile and none is left to `extends`; `~`-rooted filesystem keys are verified by 1.4 (V29) | A, 7.2, 9 |
 
 ## What changed in revision 3
 
@@ -1703,10 +1717,10 @@ has landed. Step 2.1's gate also settles the `CODEX_*` environment (3.4).
 (`network.domains` [S9], its own review); `git lfs push` in `crew push`;
 `/etc/codex/requirements.toml` (D8); `crew` as an MCP server (M4).
 
-**Next task for craft-engineer:** step 1.3 (7.1), which can start now. Then
-1.4 (7.2) and 1.5 (7.3), whose PR carries the 1.2 branch; both wait for the
-reviewer to pass the review-pass delta of this document. A real version is
-held only after Cramer's `cosign` verification (V16).
+**Next task for craft-engineer:** finish step 1.3 (7.1), which is being
+built. Then 1.4 (7.2), which verifies V29 before its gate, the Claude-side
+`//**/` follow-up of 3.5, and 1.5 (7.3), whose PR carries the 1.2 branch. A
+real version is held only after Cramer's `cosign` verification (V16).
 
 ## 8. Decisions
 
@@ -1775,8 +1789,9 @@ answer is the edit in the last column.
 - Revision 4 was reviewed at 59f0ccd. Accepted as written: the change of
   probe order for `hold` (6.2), the self-test's name, the derivation table of
   3.5, and N9 to N12 as open items. Required: C1 to C10, applied in the
-  review pass listed at the top. **The text of that pass has not been seen
-  by the reviewer yet**, and N13 to N15 are Cramer's to answer.
+  review pass listed at the top, which the reviewer then passed at ce8a87e
+  with corrections D1 and D2. The final corrections listed at the top are
+  **not reviewed**. N13 to N16 are Cramer's to answer.
 
 - The `pushInsteadOf` conflict (3.4, point 3): accepted, with the URL-parsing,
   owner-matching and host-key conditions now in 3.4.
