@@ -162,9 +162,9 @@ def payload(**over):
     return p
 
 
-AGENTS = ["orchestrator", "hardware-engineer", "incident-responder",
+AGENTS = ["orchestrator", "incident-responder",
           "security-reviewer", "system-designer", "craft-engineer",
-          "spike-engineer", "infra-engineer"]
+          "spike-engineer"]
 
 WIDTHS = [40, 60, 80, 100, 120, 160, 200, 239]
 
@@ -195,13 +195,13 @@ cases += [
      True),
 
     ("every flag lit",
-     payload(agent={"name": "hardware-engineer"},
+     payload(agent={"name": "craft-engineer"},
              vim={"mode": "NORMAL"},
              pr={"number": 148},
              output_style={"name": "Explanatory"},
              fast_mode=True,
              thinking={"enabled": False},
-             **wdir("%s/projects/mjcramer/envious.hardware-engineer" % HOME)),
+             **wdir("%s/projects/mjcramer/envious.craft-engineer" % HOME)),
      True),
 
     ("no agent, plain checkout",
@@ -347,7 +347,7 @@ def check(name, payload_text, cols, expect_two, want_agent=None, want_tail=None)
                 % (label, target, plain(lines[0])))
             return
     # Too narrow to keep the whole path: what has to survive is its *end*.
-    # "…hardware-engineer" says which worktree this is, "envious.…" does not,
+    # "…craft-engineer" says which worktree this is, "envious.…" does not,
     # and this is the only thing asserting the direction of that last-resort
     # clip -- every other check runs at a width where nothing gets clipped.
     if want_tail and target < 60 and len(want_tail) >= 8:
@@ -497,19 +497,19 @@ def suite():
     #    case for line 1, and it must still fit and still keep the agent name.
     tmp = tempfile.mkdtemp(prefix="statusline-test-")
     try:
-        repo = os.path.join(tmp, "envious.hardware-engineer")
+        repo = os.path.join(tmp, "envious.craft-engineer")
         os.makedirs(repo)
         env = dict(os.environ, GIT_AUTHOR_NAME="test", GIT_AUTHOR_EMAIL="test@localhost",
                    GIT_COMMITTER_NAME="test", GIT_COMMITTER_EMAIL="test@localhost")
         subprocess.run(["git", "init", "-q", "-b",
-                        "agent/hardware-engineer/thermal-sensor-recalibration", repo],
+                        "agent/craft-engineer/thermal-sensor-recalibration", repo],
                        env=env, check=True, capture_output=True)
         subprocess.run(["git", "-C", repo, "commit", "-q", "--allow-empty", "-m", "init"],
                        env=env, check=True, capture_output=True)
         with open(os.path.join(repo, "dirty.txt"), "w") as fh:
             fh.write("scratch\n")
 
-        text = json.dumps(payload(agent={"name": "hardware-engineer"},
+        text = json.dumps(payload(agent={"name": "craft-engineer"},
                                   vim={"mode": "NORMAL"}, pr={"number": 148},
                                   output_style={"name": "Explanatory"},
                                   **wdir(repo)))
@@ -534,7 +534,7 @@ def suite():
             why = flush_error(lines, layout(target))
             if why:
                 bad("dirty agent worktree @ %s: %s" % (cols, why))
-            elif target >= 120 and "@hardware-engineer" not in plain(lines[0]):
+            elif target >= 120 and "@craft-engineer" not in plain(lines[0]):
                 bad("dirty agent worktree @ %s: lost the agent name\n        |%s|"
                     % (cols, plain(lines[0])))
             elif pr_error(lines[0], target):
@@ -603,8 +603,8 @@ def pty_suite():
         fh.write('echo "[$({ stty size </dev/tty; } 2>/dev/null | cut -d\' \' -f2)]'
                  '[$(tput cols 2>/dev/null)]"\n')
     text = json.dumps(payload(
-        agent={"name": "hardware-engineer"}, pr={"number": 148},
-        **wdir("%s/projects/mjcramer/envious.hardware-engineer" % HOME)))
+        agent={"name": "craft-engineer"}, pr={"number": 148},
+        **wdir("%s/projects/mjcramer/envious.craft-engineer" % HOME)))
     try:
         for cols in (80, 132, 200):
             got = in_pty(cols, 24, probe, "").strip()

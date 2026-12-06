@@ -42,10 +42,22 @@ sys.exit(1 if missing else 0)
 PY
 then ok "settings.json valid, all three crew hooks wired"; else bad "settings.json missing hooks or invalid"; fi
 
-# 3. agents present
-for a in orchestrator solo system-designer craft-engineer spike-engineer infra-engineer \
-         hardware-engineer security-reviewer incident-responder; do
+# 3. agents present, with the domain references craft-engineer reads for infrastructure
+#    and hardware work, and the two agents it replaced gone. (The crew checks further down
+#    still launch an "infra-engineer": to crew an agent name is only a label.)
+for a in orchestrator solo system-designer craft-engineer spike-engineer \
+         security-reviewer incident-responder; do
   [ -f "$CLAUDE_DIR/agents/$a.md" ] && ok "agent $a" || bad "agent $a missing"
+done
+for d in infrastructure hardware; do
+  [ -f "$CLAUDE_DIR/reference/$d.md" ] && ok "reference $d" \
+    || bad "reference $d missing (craft-engineer stops without it on $d work)"
+done
+# .chezmoiremove deletes these. One left behind is still an agent Claude Code launches,
+# with rules that are no longer maintained.
+for a in infra-engineer hardware-engineer; do
+  [ ! -e "$CLAUDE_DIR/agents/$a.md" ] && ok "retired agent $a is gone" \
+    || bad "retired agent $a is still deployed (remove $CLAUDE_DIR/agents/$a.md)"
 done
 
 # 4. crew's CLI contract: exit code and which stream the output lands on.

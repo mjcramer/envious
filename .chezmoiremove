@@ -21,3 +21,10 @@
 # (.claude/mods/agent-row), which draws the same rows. Nothing in
 # settings.json runs this any more.
 .claude/subagent-statusline.sh
+
+# infra-engineer and hardware-engineer were merged into craft-engineer on
+# 2026-12-05; their guidance is in .claude/reference/. A copy left in agents/
+# would still be an agent Claude Code offers and launches. Their memory
+# (.claude/agent-memory/<agent>/) is not chezmoi's and is left alone.
+.claude/agents/infra-engineer.md
+.claude/agents/hardware-engineer.md
