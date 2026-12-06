@@ -16,8 +16,8 @@
        a modify template without the named templates of .chezmoitemplates/, so a
        `template` call here fails under the one caller that matters. */ -}}
 # Managed by chezmoi (the envious repo): .chezmoitemplates/codex/config.toml.
-# An edit here is undone by the next `chezmoi apply`, and until then the launcher
-# refuses to start Codex, because the configuration is no longer the one that was probed.
+# An edit here is undone by the next `chezmoi apply`. Nothing checks this file between
+# applies yet: until then Codex runs with whatever it holds.
 #
 # NEVER add sandbox_mode or [sandbox_workspace_write], here or in a profile file.
 # Either one puts Codex back on the legacy sandbox, which has none of the deny
@@ -38,8 +38,11 @@ web_search = "disabled"
 # Never "auto", which hides which store was used. A file is covered by the deny on
 # ~/.codex/auth.json; a keyring is only better where the sandbox cannot reach it.
 cli_auth_credentials_store = {{ if or (eq .os "darwin") .keyring }}"keyring"{{ else }}"file"{{ end }}
-# Only the start-up prompt that offers an update. What keeps Codex from updating itself
-# unasked is features.daemon_auto_start below.
+# Only the start-up prompt that offers an update. Two things keep Codex from updating
+# itself unasked: features.daemon_auto_start below, so that a plain start launches no
+# background server, and ~/.codex/app-server-daemon/settings.json, which switches that
+# server's updater off however it was started (`codex agents`, an explicit daemon
+# start, one already running).
 check_for_update_on_startup = false
 
 [history]
