@@ -2426,6 +2426,18 @@ switch (6.2, step 3).
   (6.3).
 - **How it runs Codex.** The real binary, by the path the launcher reported,
   in an environment the script builds (no `CODEX_*`, no `OPENAI_BASE_URL`).
+  **Built from nothing, as `cosign`'s is** (review of revision 5, B6), not
+  the inherited one with names taken out: `HOME` set to the account's
+  home, a fixed `PATH`, `LANG`, `TERM=dumb`, a `TMPDIR` the checker made,
+  and nothing else; no `OPENAI_API_KEY`, no proxy or certificate variable,
+  no agent socket. The pre-switch run executes a binary nobody has run
+  before, unattended, inside an apply, and outside any sandbox; it is
+  given no credential and no standing connection to anything. The one
+  exception is V37's probe, which adds its sentinel on purpose.
+  **Check 21's trace checks run twice**: before the probes, and again
+  after the last of them, so that a probe which itself started a daemon or
+  left `~/.codex/packages/app-server-daemon` behind fails the run and
+  writes no record.
   Never through the launcher, which would refuse, except where the launcher
   itself is the thing under test. No check needs a login or the network.
 - **The launcher's sets** are read from the deployed launcher, loaded as a
