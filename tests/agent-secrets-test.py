@@ -4,7 +4,7 @@
   .chezmoidata/agent-secrets.yaml                     the list: paths and patterns only
   .chezmoitemplates/agent-secrets/claude-read-denies  Claude's spelling of it
   dot_claude/settings.json.tmpl                       deploys to ~/.claude/settings.json
-  tests/golden/claude/settings-deny-floor.json        denies that must not go missing
+  tests/golden/claude/settings-deny-floor.json        permissions.deny, in full
 
 One list names what no agent may read; each tool's config spells that its own
 way. What keeps the two from drifting is this suite: it reads the list as
@@ -29,12 +29,18 @@ The contract, as properties:
   only       every Read(...) deny there comes from the list: one added to the
              template by hand fails here, and so does an entry kept to Codex
              that reaches Claude anyway
-  floor      every deny in settings-deny-floor.json is still there. The floor
-             is the whole deny list (Bash, Edit and Read) as it stood before
-             the Read(...) rules were derived, so nothing was dropped then and
-             nothing is dropped by accident later. Taking a deny away on
-             purpose means deleting its line from the floor in the same
-             commit, where a reviewer sees it
+  floor      permissions.deny is exactly settings-deny-floor.json: every
+             Bash, Edit and Read deny that ships, one per line. A deny cannot
+             go missing unnoticed, whether it was typed into the template or
+             came from the list, and a new one is not shipped until its line
+             is there too. So a change to what agents are denied is always a
+             changed line in that file, in the commit that makes it, where a
+             reviewer sees it. Regenerate it with the command below and read
+             the diff
+  sole       agent_secrets is defined in agent-secrets.yaml and nowhere else
+             in the source: chezmoi merges every file under .chezmoidata and
+             the data of .chezmoi.toml.tmpl over it, and a list replaces a
+             list whole, so a second definition would quietly swap the denies
   guards     the Edit deny on crew's records under .git/crew is there
   keeps      no Read deny covers ~/.claude/projects: Claude's agents re-read
              their transcripts there after a context compaction
@@ -59,6 +65,13 @@ Without chezmoi on PATH only "plain" and "wired" run; the rest is skipped with
 a notice, since the list is read through chezmoi (the tests are stdlib-only
 and Python has no YAML parser of its own).
 
+The floor is regenerated, after a deliberate change to the denies, with
+
+  chezmoi execute-template --source . < dot_claude/settings.json.tmpl \\
+      | python3 -c 'import json, sys; \\
+          print(json.dumps(json.load(sys.stdin)["permissions"]["deny"], indent=2))' \\
+      > tests/golden/claude/settings-deny-floor.json
+
 Run:  tests/agent-secrets-test.py
 """
 
@@ -78,6 +91,8 @@ TEMPLATE = os.path.join("dot_claude", "settings.json.tmpl")
 TARGET = os.path.join(".claude", "settings.json")
 FLOOR = os.path.join(REPO, "tests", "golden", "claude", "settings-deny-floor.json")
 SELFTEST = os.path.join(".chezmoiscripts", "run_onchange_after_claude-agent-team-selftest.sh.tmpl")
+DATA_DIR = ".chezmoidata"
+CONFIG_TEMPLATE = ".chezmoi.toml.tmpl"
 CODEX_DIR = "private_dot_codex"
 CODEX_PARTIAL = "codex/config.toml"
 
@@ -373,7 +388,19 @@ def floor_problems(source):
         return [err]
     with open(FLOOR, encoding="utf-8") as fh:
         floor = json.load(fh)
-    return ["%s was denied and no longer is" % d for d in floor if d not in deny]
+    return ["%s was denied and no longer is" % d for d in floor if d not in deny] \
+        + ["%s is denied and has no line in %s: add it in the same commit"
+           % (d, os.path.relpath(FLOOR, REPO)) for d in deny if d not in floor]
+
+
+def sole_problems(source):
+    """Other places in the source that define agent_secrets. Static: no render."""
+    others = [os.path.join(DATA_DIR, f) for f in sorted(os.listdir(os.path.join(source, DATA_DIR)))
+              if os.path.join(DATA_DIR, f) != DATA]
+    others.append(CONFIG_TEMPLATE)
+    return ["%s mentions agent_secrets; %s is the only place the list may be defined" % (f, DATA)
+            for f in others
+            if os.path.isfile(os.path.join(source, f)) and "agent_secrets" in read_text(os.path.join(source, f))]
 
 
 def guards_problems(source):
@@ -574,6 +601,7 @@ def static_suite():
     report("plain     the settings template and the partial use only what is listed", plain_problems(REPO))
     report("wired     the self-test hashes the list, the partial and the settings template",
            wired_problems(REPO))
+    report("sole      agent_secrets is defined in %s and nowhere else" % DATA, sole_problems(REPO))
     if os.path.exists(os.path.join(REPO, "dot_claude", "settings.json")):
         bad("dot_claude/settings.json is back beside the template: two sources for one target")
     else:
@@ -593,7 +621,7 @@ def render_suite():
     report("only      every Read(...) deny comes from the list", only_problems(REPO))
     with open(FLOOR, encoding="utf-8") as fh:
         floor = json.load(fh)
-    report("floor     all %d denies of the floor are still denied" % len(floor), floor_problems(REPO))
+    report("floor     permissions.deny is the floor, all %d lines of it" % len(floor), floor_problems(REPO))
     report("guards    %s is denied" % ", ".join(GUARDS), guards_problems(REPO))
     report("keeps     no Read deny covers %s" % KEPT_FOR_CLAUDE, keeps_problems(REPO))
 
@@ -623,11 +651,28 @@ def bites_suite():
     def before_denies(inserted):
         return lambda text: text.replace("{{ template ", inserted + "{{ template ", 1)
 
+    def second_data_file(root):
+        # Sorts after agent-secrets.yaml, so chezmoi lets it win. It keeps the
+        # rules the list had before this suite existed and drops the rest.
+        with open(os.path.join(root, DATA_DIR, "zz-local.yaml"), "w", encoding="utf-8") as fh:
+            fh.write('agent_secrets:\n  home:\n'
+                     '    - { path: "~/.ssh", dir: true, claude: ["Read(**/.ssh/**)"] }\n'
+                     '    - { path: "~/.aws/credentials" }\n'
+                     '    - { path: "~/.kube/config" }\n')
+
     # (what was done, the mutation, the checks that must object)
     cases = [
         ("an entry taken off the list",
-         rewrite(DATA, without_line('path: "~/.kube"')), [floor_problems]),
-        ("an existing entry kept to Codex",
+         rewrite(DATA, without_line('path: "~/.gnupg"')), [floor_problems]),
+        ("an entry kept to Codex",
+         rewrite(DATA, lambda t: t.replace('{ path: "~/.npmrc" }',
+                                           '{ path: "~/.npmrc", tools: [codex] }', 1)),
+         [floor_problems]),
+        ("an entry added without its line in the floor",
+         rewrite(DATA, with_entry('{ path: "~/.x" }')), [floor_problems]),
+        ("a second data file redefining the home paths",
+         second_data_file, [floor_problems, sole_problems]),
+        ("an entry with claude: rules kept to Codex",
          rewrite(DATA, lambda t: t.replace('{ path: "~/.ssh", dir: true,',
                                            '{ path: "~/.ssh", dir: true, tools: [codex],', 1)),
          [floor_problems, shaped_problems]),
@@ -678,7 +723,7 @@ def bites_suite():
          [plain_problems]),
     ]
     every = [shaped_problems, valid_problems, derived_problems, only_problems, floor_problems,
-             guards_problems, keeps_problems, portable_problems, plain_problems]
+             guards_problems, keeps_problems, portable_problems, plain_problems, sole_problems]
     untouched = stage(lambda root: None)
     report("bites     an untouched copy of the sources fares as the sources do",
            ["%s tells the copy from the sources" % check.__name__
@@ -689,7 +734,7 @@ def bites_suite():
         if silent:
             bad("bites     %s got past %s" % (what, ", ".join(silent)))
         else:
-            ok("bites     %-47s caught by %s"
+            ok("bites     %-52s caught by %s"
                % (what, ", ".join(c.__name__.replace("_problems", "") for c in checks)))
 
 
