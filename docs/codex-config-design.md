@@ -1,16 +1,17 @@
 # Codex CLI configuration: design
 
-Date: 2026-12-06 (PT). Status: **design, revision 4.** Step 1.1 is on `main`.
-Step 1.2 is built on `agent/craft-engineer/codex-install-launcher` (84e700b)
-and **not merged**: it lands only together with step 1.5 (section 7). Steps 1.3,
-1.4 and 1.5 are next and are specified here.
+Date: 2026-12-06 (PT). Status: **design, revision 5, not yet reviewed.** Steps
+1.1 and 1.3 are on `main`. Step 1.2 is built on
+`agent/craft-engineer/codex-install-launcher` (84e700b) and **not merged**: it
+lands only together with step 1.5 (section 7). Step 1.4 is being built from
+section 7.2. Steps 1.5 and 1.7 are specified here.
 Author: system-designer. Scope: a Codex CLI setup managed by this repo that is
 "similar" to `dot_claude/`, with a four-role team.
 Researched against Codex CLI **0.174.0** (released 2026-12-04) and OpenAI's docs as
-fetched on 2026-12-05; sources are `[S1]`..`[S28]` in section 11. The version
-step 1.2 pins, and the one the launcher's lists were read from, is **0.172.0**,
-unverified (N10). Compared with `main` at 95e4f32 and the step-1.2 branch at
-84e700b.
+fetched on 2026-12-05; sources are `[S1]`..`[S35]` in section 11. The version
+step 1.2 pins, and the one the launcher's lists were read from, is **0.172.0**:
+the starting point (N10). Compared with `main` at 08b33e7 and the step-1.2
+branch at 84e700b.
 This repo carries no `regulated: false` marker, so it is treated as regulated.
 Revision 2 (f93c1f3) was reviewed by `security-reviewer`: **APPROVE WITH CHANGES**
 for phase 1. Revision 3 applied those changes and was reviewed in turn
@@ -23,10 +24,63 @@ Revision 4 was reviewed at 59f0ccd: **APPROVE WITH CHANGES**, with ten
 required changes, C1 to C10, which this text now carries. The reviewer then
 passed that delta at ce8a87e with two corrections, D1 and D2, which are
 applied below together with what building and reviewing step 1.3 found.
-**Those final corrections have not been reviewed, and no further review pass
-is planned for them.** The reviewer's conditions on the order of work, all
-now met by this document: step 1.3 can start; step 1.4 once C1 to C4 are in;
-step 1.5 once C5 to C10 are.
+Those final corrections were reviewed and approved at d9497fc. The reviewer's
+conditions on the order of work, all met: step 1.3 can start; step 1.4 once
+C1 to C4 are in; step 1.5 once C5 to C10 are.
+**Revision 5 has not been reviewed.** It goes to `security-reviewer` before
+step 1.5 or step 1.7 starts. It does not change what section 7.2 asks step 1.4
+to build.
+
+## What changed in revision 5
+
+One design change, Cramer's decisions of 2026-12-06, and four items carried
+from the last review.
+
+**The design change: Codex follows the latest release, and the installer
+verifies it.** Cramer answered D7 with "latest release", and on 2026-12-06
+asked why a person has to verify each version. Revision 4 had him run
+`cosign` by hand for every version. Now:
+
+| What | Where |
+|---|---|
+| `latest` is the default mode from step 1.7. The installer finds the newest stable release at least `min_age_days` old, runs `cosign` itself with a binary pinned by hash, and takes the release's age from the signature, not from GitHub | 6.2 |
+| What he still vouches for by hand, once and not per version: the `cosign` pin and the signer's identity, in a commit of his own | 6.2 |
+| `hold` stays, as a pin on one version. From step 1.7 it uses the same automatic signature check; `verified_sha256` by hand goes away for Codex | 6.2 |
+| The new binary is checked before `current` moves, in both modes. A failure, or an item nobody has judged, leaves the old version running and prints one line | 6.2, 7.3 |
+| The launcher's lists are not tied to a version. A binary starts only with a record that its own surface was compared with the lists as they are now; the record carries a digest of the lists | 6.3 |
+| The self-test becomes a deployed checker that takes the binary to check, with three results: pass, held, fail. The version-equality check (old check 14) is gone | 7.3 |
+| What a version change needs from a person: a ruling, only when something is held. What automatic checking cannot catch, and the residual risk | 7.4 |
+| What an attacker who controls a GitHub release, or the network path, can and cannot do | 6.2 |
+| macOS: the cask already follows the latest release, with no delay and nothing to fall back to. Reconciled with N11; an optional step 1.8 gives the Mac the same behaviour as Linux | 6.2, N18 |
+| Build plan: what joins step 1.5, and the new steps 1.7 and 1.8 | 7 |
+
+**Three findings that change what "automatic" can mean.** All from files
+fetched on 2026-12-06 (the evidence labels are in section 7):
+
+1. **Codex ships a stable release about every three days**: seven between
+   2026-11-13 and 2026-12-04 (observed). With a 7-day delay the newest
+   release is almost never old enough, so the installer has to look past it.
+2. **Nearly every release switches something on.** Between 0.172.0 and
+   0.174.0 the features on by default went from 74 to 79, among them
+   `daemon_updates`, new in 0.173.0 and on by default; 0.174.0 adds the
+   flags `--cloud` ("Open the session on Codex Cloud") and `--env` (source,
+   verbatim). So an upgrade will be held for a ruling at most releases. What
+   revision 5 removes is the signature work and the waiting on a person for
+   releases that add nothing; it does not remove judging new behaviour.
+3. **The config schema gains 8 to 17 keys per release** (observed: the
+   release's `config-schema.json`, three releases). Holding on every new key
+   would hold every release for keys that are inert, so the design holds on
+   features that are on and on a managed key the new version rejects (N17).
+
+**Cramer's decisions, 2026-12-06.** He said "use reasonable defaults for
+everything else"; N9 to N16 are recorded in section 8 as decided by him by
+default, with the default the orchestrator told him it was taking. D4 and N1
+to N8 stay open. New open items: N17 to N20.
+
+**Carried from the last review:** the evidence label on what a `Read` deny
+reaches (3.5); the stale "not reviewed" status lines; two more files named as
+gate triggers beside `agent-secrets.yaml` (6.2, 7); three notes for the 1.4
+gate (7.2).
 
 ## What changed in revision 4
 
@@ -128,12 +182,15 @@ list cannot be identical for both tools (3.5).
    gate we own and test. Codex's command rules are a speed bump: when one fails
    to match, the command lands back in the sandbox and, if it needs the network
    or `.git`, in front of Cramer.
-5. **Linux installs are signature-checked or they do not happen.** Phase 1 ships
-   with the version held at one Cramer verified with `cosign`, the same shape as the
-   pinned Nerd Font. The installer acts only when `verified_sha256`, which he
-   fills in himself, equals the pinned hash; today it is empty, so nothing
-   installs. "Latest" (his answer to D7) switches on only after V16, is not
-   built, and then means the newest stable release at least 7 days old.
+5. **Linux installs are signature-checked or they do not happen, and from step
+   1.7 the installer does the checking (revision 5).** "Latest" (his answer to
+   D7) becomes the default: the newest stable release at least 7 days old,
+   verified by the installer with a `cosign` pinned by hash, checked before
+   the switch, with the old version kept when anything fails or is unjudged.
+   He vouches once for the `cosign` pin and the signer's identity, not for
+   each version. Until step 1.7 is built the installer is as step 1.2 built
+   it: `hold` only, acting only when `verified_sha256`, which he fills in
+   himself, equals the pinned hash. Today that is empty, so nothing installs.
 6. **One source for the rules and for the secret paths.** Rule sections and the
    four shared role texts render from chezmoi partials with byte-identity tests
    for the Claude output. Secret paths come from `.chezmoidata/agent-secrets.yaml`.
@@ -169,7 +226,8 @@ From a primary source unless marked. Unconfirmed items are in section 9.
 | Auth | `codex login`. `~/.codex/auth.json` is plaintext unless `cli_auth_credentials_store` selects the keyring | [S16][S24] |
 | Release contents | `codex-package-<triple>.tar.gz` (triples `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`) holds exactly `bin/codex`, `bin/codex-code-mode-host`, `bin/codex-exec-server`, `codex-path/rg` and `codex-package.json`, plus `codex-resources/`, whose contents differ by release (the bundled `bwrap`, the voice runtime). About 200 MB packed in 0.172.0 | [S25]; the installer's header, which cites `scripts/codex_package/layout.py` and `third_party/voice/assemble_package.py` in openai/codex. I have not read those two files |
 | Release integrity | Each asset has a `digest: sha256:...` in the GitHub API. OpenAI's installer checks SHA-256 only, unpacks with a plain `tar -xzf`, and does not filter prereleases itself | [S25][S27] |
-| Release signing | Linux binaries and the Linux package archives are signed keyless with `cosign` by `.github/workflows/rust-release.yml`, triggered by tags `rust-v*.*.*`; bundles are `<asset>.sigstore`. macOS binaries are code-signed and notarized. **No verification identity is published** | [S26][S28] |
+| Release signing | Linux binaries and the Linux package archives are signed keyless with `cosign` by `.github/workflows/rust-release.yml`, triggered by tags `rust-v*.*.*`; bundles are `<asset>.sigstore`, in cosign's old bundle format. macOS binaries are code-signed and notarized; the macOS assets have no `.sigstore` bundle. **No verification identity is published**; the one in two real bundles is as derived (6.2) | [S26][S28][S32][S33] |
+| Release cadence | Seven stable releases in 21 days (0.169.0 on 2026-11-13 to 0.174.0 on 2026-12-04), one of them a patch release (0.169.1, 4.6 days after 0.169.0). About twelve prereleases a day: 29 of the 30 newest releases on 2026-12-06 were alphas. Each release has 194 assets | [S32], observed 2026-12-06 |
 
 ## 2. Mapping: Claude setup to Codex
 
@@ -490,14 +548,20 @@ one tool, as above. The test accepts a `claude:` value only in the shape
 - Both are probes to repeat on a Claude Code version bump.
 - A `Read` deny also blocks Edit and Write on the path, and reaches `cat`,
   `head`, `tail` and `sed` in Bash, but not a subprocess that opens the file
-  itself.
+  itself (docs: [S29] as fetched on 2026-12-06, which describes the current
+  Claude Code and not 2.1.337; not probed). The same page lists two more
+  things a `Read` deny does not stop: NotebookEdit, and a command that reads
+  files without naming them, such as `grep -r` run from the directory that
+  holds the file.
 - **The workspace globs are scoped to the session's directory tree on the
   Claude side.** A rule without a `//`, `~/` or `/` prefix is (docs, and the
   reviewer's reading of 2.1.337). That is existing behaviour, not something
   step 1.3 changed: `Read(**/*.pem)` does not cover a `.pem` outside the tree
   the session started in. **Follow-up before step 1.5, through the gate:** add
-  `//**/` spellings through `claude:`. Whether `*.pem` and `*.key` are denied
-  filesystem-wide is Cramer's decision (N16).
+  `//**/` spellings through `claude:`. `*.pem` and `*.key` are denied
+  filesystem-wide too: decided by Cramer by default on 2026-12-06 (N16), with
+  `*.pem` to be backed off if it proves noisy. The follow-up is being built
+  on `agent/craft-engineer/rooted-secret-globs-2`.
 
 **On the Codex side two things are not established**, and step 1.4 verifies
 both instead of assuming them (V29): that a filesystem key may be rooted at
@@ -617,8 +681,8 @@ proposed here.
   read, and names the line (6.3). That check lets an `allow` on `curl`, `cat`
   or `ssh` through (ran), and those run unsandboxed too. So the self-test
   fails on **any** `allow` in that file while phase 1 has none of its own
-  (7.3, check 16; C7), and whether the launcher refuses one at every start is
-  N14, assumed yes.
+  (7.3, check 16; C7), and from step 1.5 the launcher refuses to start on one
+  too (N14, decided 2026-12-06).
 - **Phase-1 commits run hooks.** Until `crew commit-here` exists (step 2.4), a
   `git commit` that Cramer approves for `solo` runs outside the sandbox, and so
   do the workspace's hooks, which the agent could have written or repointed.
@@ -798,7 +862,8 @@ Claude hook path is unchanged.
 | Path | Holds | Writable by |
 |---|---|---|
 | `~/.local/state/crew/briefs/<repo>/` | Briefs the lead writes | the lead's sandbox only |
-| `~/.local/state/codex-launch/` | Probe passes (`probes/`) and the binary-hash cache, both built; session records from step 2.1 (6.3) | the launcher and the self-test; no sandbox |
+| `~/.local/state/codex-launch/` | Probe passes (`probes/`) and the binary-hash cache, both built; checks that held or failed (`held/`, step 1.5); the installer's own state (`install.json`, step 1.7); session records from step 2.1 (6.3) | the launcher, the checker and the installer; no sandbox |
+| `~/.local/share/codex/` (Linux) | Each install in `<version>-<sha12>/`, the `current` link, and from step 1.7 the pinned `cosign` in `tools/` | the installer only; no sandbox |
 | `<main>/.git/crew/runs/<run>/` | Brief copy, report, status, pid record | `crew` only: `.git` is read-only in every sandbox |
 | `<main>/.git/crew/gate/<sha>.json` | Verdicts | `crew` only |
 | `<main>/.git/crew/pushes.json` | What `crew` pushed, where, for which task | `crew` only |
@@ -874,7 +939,9 @@ the lead can edit files there, so "the lead does not do the engineer's work" and
 | `.chezmoitemplates/codex/config.toml`, `private_dot_codex/modify_private_config.toml` | `~/.codex/config.toml` | 1.4 |
 | `private_dot_codex/solo.config.toml.tmpl` | `~/.codex/solo.config.toml` | 1.4 |
 | `private_dot_codex/rules/envious.rules.tmpl` | `~/.codex/rules/envious.rules` | 1.4 |
-| `.chezmoiscripts/run_after_selftest-codex.py.tmpl` | (runs on every apply, after the installer; the name is what orders it, 7.3) | 1.5 |
+| `dot_local/bin/readonly_executable_codex-selftest.tmpl` (Python) | `~/.local/bin/codex-selftest`, the checker: the self-test as a deployed file, so that the installer can run it on a binary before switching to it (7.3) | 1.5 |
+| `.chezmoiscripts/run_after_selftest-codex.py.tmpl` | (runs on every apply, after the installer; the name is what orders it, 7.3; it runs the checker and holds no checks of its own) | 1.5 |
+| `.chezmoiscripts/run_after_install-codex.py.tmpl`, `.chezmoidata/packages.yaml` again: `latest` mode, the installer's own `cosign`, the pre-switch check | Linux: as above, plus `~/.local/share/codex/tools/cosign-<version>-<sha12>` | 1.7 |
 | `tests/codex-config-test.py`, `tests/agent-rules-test.py`, `tests/agent-command-intents.tsv`, `tests/codex-install-test.py` | (repo only) | 1 |
 | `dot_claude/bin/readonly_executable_crew` (renamed) | `~/.claude/bin/crew` | 2.1 |
 | `private_dot_config/crew/readonly_config.toml.tmpl`, `readonly_gitconfig.tmpl` | `~/.config/crew/` | 2.1 |
@@ -901,49 +968,204 @@ the lead can edit files there, so "the lead does not do the engineer's work" and
 archive come from the same origin, so a match proves the download was not
 corrupted and nothing about who built it. Authenticity needs the signature.
 
-**What I could confirm about signing.** The Linux package archive
+**What is known about signing.** The Linux package archive
 `codex-package-<triple>.tar.gz` and the Linux binaries are signed in
 `.github/workflows/rust-release.yml`, which runs on tags `rust-v*.*.*`, through
 a composite action that calls
-`cosign sign-blob --new-bundle-format=false --bundle <asset>.sigstore`
-[S26][S28]. For a keyless GitHub Actions signature that implies:
+`cosign sign-blob --new-bundle-format=false --use-signing-config=false --bundle <asset>.sigstore`
+with cosign v3.1.4 (source, verbatim: the action at `rust-v0.174.0`, identical
+on `main`) [S26][S28]. For a keyless GitHub Actions signature that implies:
 
 ```
 issuer    https://token.actions.githubusercontent.com
 identity  https://github.com/openai/codex/.github/workflows/rust-release.yml@refs/tags/rust-v<version>
 ```
 
-**That identity is derived, not observed.** OpenAI publishes no verification
-instructions, and I have not read a real bundle. V16 is: download one release,
-print the bundle's certificate, confirm both strings, and confirm that
-`cosign verify-blob` accepts the old bundle format. Until V16 is done the
-identity fields in `packages.yaml` stay empty and "latest" stays off.
+**The identity is now observed in two real bundles, and still not verified.**
+OpenAI publishes no verification instructions. On 2026-12-06 I fetched
+`codex-package-x86_64-unknown-linux-musl.tar.gz.sigstore` for 0.172.0 and for
+0.174.0 and printed their fields [S33] (observed; no signature, chain or
+timestamp was checked, and no `cosign` was run):
 
-**The held version must be verified with `cosign`.** It is accepted only after
-Cramer's own `cosign verify-blob` on that archive, with the certificate identity
-and issuer read from its bundle; that act is V16. He records it by putting the
-archive's SHA-256 in `packages.codex.verified_sha256.<arch>`, and the installer
-installs only when that equals `sha256.<arch>`. Binding the record to the hash,
-not to a flag or a version, means a branch that bumps the version or the hash
-stops installing until the new archive is checked. Today both values are empty:
-0.172.0 is pinned with hashes read from the release metadata and nothing else
-checked, so nothing installs, and no real install is used on a regulated repo.
+- Each is 8,509 bytes in cosign's old bundle format: `base64Signature`,
+  `cert`, and `rekorBundle` with `SignedEntryTimestamp` and a `Payload` of
+  `body`, `integratedTime`, `logIndex` and `logID`.
+- The certificate's subject alternative name is the identity above with the
+  release's own tag, and its issuer extension is the issuer above. It also
+  carries the repository (`openai/codex`), the ref, the commit, and the
+  trigger (`push`). It is valid for ten minutes from the signing.
+- The hash logged in the 0.172.0 bundle is the SHA-256 step 1.2 pinned for
+  amd64.
+- `integratedTime`, the time the transparency log recorded the signature, is
+  58 minutes before the release's `published_at` for 0.172.0 and 84 minutes
+  before it for 0.174.0.
 
-**Two modes, set in `packages.codex.mode`**
+What remains of V16 is the verification itself: that the pinned `cosign`
+accepts such a bundle with these values and rejects an altered one (V30).
 
-| | `hold` (built; ships in phase 1) | `latest` (after V16; his D7 answer; **not built**, and the installer refuses the value) |
+**Two modes, set in `packages.codex.mode`.** `latest` is the default from
+step 1.7. Until then only `hold` exists, as step 1.2 built it.
+
+| | `latest` (his D7 answer; the default from step 1.7) | `hold` (the only mode built today; a pin from step 1.7) |
 |---|---|---|
-| Version | `packages.codex.version`, one Cramer verified by hand with `cosign verify-blob` (V16) | Newest release that is not a draft or prerelease, whose tag is exactly `rust-v<x.y.z>`, published at least `min_age_days` (7) ago, and whose assets have not been replaced since |
-| Integrity | SHA-256 per architecture in `packages.yaml`, as the Nerd Font is pinned | SHA-256 from the release metadata |
-| Authenticity | His `cosign verify-blob`, once, identity read from the bundle, recorded as `verified_sha256`. No version is held without it | `cosign verify-blob` on the archive against its `.sigstore` bundle, issuer pinned, identity pinned to the tag being installed. **Mandatory. Any failure, a missing bundle or a missing `cosign` refuses the release** |
+| Version | The newest stable release that is at least `min_age_days` (7) old, has not been withdrawn or replaced by a patch release, and is newer than what is installed | Exactly `packages.codex.version` |
+| Authenticity | The installer's own `cosign verify-blob` on the archive against its `.sigstore` bundle, on every install: issuer pinned, identity pinned to the tag being installed. **Mandatory. Any failure, a missing bundle or a missing `cosign` refuses the release** | Today: his `cosign verify-blob` by hand, recorded as `verified_sha256`. From step 1.7: the same automatic check as `latest` |
+| The switch of `current` | After the pre-switch check has passed on the new binary (7.3) | Today: before any probe, as built. From step 1.7: as `latest` |
+| What a person does | Vouches once for the `cosign` pin and the signer's identity. Rules on what a release adds, when the check holds it (7.4) | The same, and chooses the version |
 
 Pinning the identity to the exact tag means an older signed archive served under
 a newer release name fails.
 
+**Is `hold` kept, and is hand verification? `hold` yes, hand verification of
+Codex no.** A pin is still needed: to go back to an earlier version when a
+new one misbehaves in a way no check sees, and to stay put on purpose.
+`latest` never goes backwards, so without `hold` there is no way back that
+survives the next apply. Verifying each version by hand is not kept, because
+after step 1.7 it would be a second way to decide that an archive is
+authentic, with its own code path and tests, and it protects nothing the
+automatic check does not: both end in the same `cosign verify-blob` with the
+same identity, and the automatic one cannot be skipped or mistyped. The hand
+check moves to where it cannot be automated: the `cosign` binary, which
+nothing on the machine can vouch for. So from step 1.7
+`packages.codex.sha256` and `packages.codex.verified_sha256` are removed, and
+`hold` means "install exactly `version`, checked like any other". Until
+step 1.7 the built path stands, so that 1.2 and 1.5 merge unchanged in this
+respect and Cramer can still hold 0.172.0 by hand if he wants Codex on Linux
+before 1.7.
+
+**`packages.codex.version` is the baseline in both modes** (N10): the version
+the launcher's lists were last judged against, 0.172.0 today. `hold` installs
+exactly it. `latest` installs it first on a machine with nothing installed,
+never installs anything older, and moves on from there.
+
+**How "latest" is found (step 1.7).** What the release list looks like, all
+observed on 2026-12-06 [S32]:
+
+- GitHub's API allows 60 requests an hour without a token, counted per
+  address [S30]; the response headers say the same.
+- Listing releases is not workable. Every release carries 194 assets, so a
+  page of 30 releases is 12.3 MB, 29 of those 30 are prereleases (about
+  twelve a day), so a stable release that is 7 days old sits several pages
+  down. `releases/latest` returns one release (370 KB), but with a stable
+  release about every three days it is almost never 7 days old.
+- `git ls-remote --refs --tags https://github.com/openai/codex.git` returns
+  every tag, 1,663 of them in 118 KB, uses none of the API allowance and
+  needs no token (ran).
+- The signature bundle is a release asset of 8.5 KB, downloadable without
+  the API, and carries the time of signing.
+
+So discovery uses no token and at most one API request per upgrade attempt:
+
+1. **At most once every `check_interval_hours` (12)**, recorded in
+   `~/.local/state/codex-launch/install.json`; `make codex-update` forces a
+   check. In between the script prints its one "installed" line and touches
+   no network, as today.
+2. **Tags.** `/usr/bin/git ls-remote --refs --tags <the URL above>`, with an
+   environment built from nothing (`GIT_CONFIG_GLOBAL=/dev/null`,
+   `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`, a fixed `PATH`), HTTPS
+   as the only protocol allowed, and a timeout. Only lines whose ref is
+   exactly `refs/tags/rust-v<x>.<y>.<z>` are kept. Candidates are the
+   versions above the installed one, not on `packages.codex.skip`, and not
+   followed by a later `<x>.<y>.*` (a patch release replaces the release it
+   patches, whether or not the patch is old enough yet).
+3. **Age, as a hint.** Newest candidate first, at most ten: fetch its
+   `.sigstore` bundle and read `integratedTime`. No bundle (HTTP 404) means
+   the release or its assets are gone: next. Younger than `min_age_days`:
+   next. The first one old enough is the candidate for this run. A version
+   whose check is already recorded as held, for the lists and configuration
+   as they are now, is passed over with its one line (7.3), and the next
+   older one is tried: Linux moves as far forward as the rulings allow.
+4. **One API request**, `GET /repos/openai/codex/releases/tags/rust-v<V>`:
+   the release must exist, be neither a draft nor a prerelease, and have
+   been published at least `min_age_days` ago. A release that fails this was
+   withdrawn or is not what the tag list suggested: skipped. HTTP 403, 429
+   or 5xx: one line, exit 0, what is installed stays. No upgrade happens
+   without this answer.
+5. **Download and verify** (below), then the pre-switch check (7.3).
+
+**What is trusted, and from when.** Nothing the installer fetches is trusted
+for what gets installed until `cosign` has passed. Before that, fetched data
+can only make the installer skip, wait or refuse:
+
+| What | From | Used for | Trusted |
+|---|---|---|---|
+| Tag names | `git ls-remote`, HTTPS | Which versions to look at | No: a hint. A false list can hide a release or name an old one; the installer never goes below what is installed |
+| `integratedTime` before verification | The bundle, a release asset | Skipping a release that is too young without downloading 190 MB | No: a hint. It is read again after verification |
+| `draft`, `prerelease`, `published_at` | The API | Refusing a withdrawn or young release | Only to refuse. They can never make a release acceptable |
+| Asset `digest` and `size` | The API | An early "this download is damaged" message | Only to refuse |
+| The archive | A release asset | What gets installed | **Only after `cosign verify-blob` exits 0** for the identity of this tag |
+| `integratedTime` after verification | The same bundle | **The age that counts.** The log's signature covers it, and `cosign` requires it to fall inside the certificate's ten-minute life (source, verbatim: `VerifySET` and `CheckExpiry` in cosign v3.1.6 [S31]) | As far as Sigstore is: the certificate authority and the log would both have to lie to backdate it. A re-signed or replaced asset has a new time, so "replaced since publication" needs no separate check |
+| Issuer, identity, repository | `packages.codex.signing`, his own commit | The values `cosign` must find | The trust anchor |
+| The `cosign` binary | sigstore's release, held to `packages.cosign.sha256` | Running the verification; it carries Sigstore's root of trust | The trust anchor: his hand check of the pin |
+
+**Verification, as the installer runs it (step 1.7).**
+
+- `cosign` is fetched only when there is something to verify, into
+  `~/.local/share/codex/tools/cosign-<version>-<sha12>`, never onto `PATH`.
+  Its SHA-256 is computed **on every use** and must equal
+  `packages.cosign.sha256.<arch>`, which must equal
+  `packages.cosign.verified_sha256.<arch>`. Either mismatch refuses, and so
+  does an empty value: with no vouched `cosign`, nothing installs, and the
+  script says so in one line, as it does today for an unverified pin.
+- The command, nothing added and nothing dropped:
+
+  ```
+  cosign verify-blob --bundle <asset>.sigstore \
+    --certificate-oidc-issuer <signing.issuer> \
+    --certificate-identity <signing.identity, with this version in it> \
+    --certificate-github-workflow-repository <signing.repository> \
+    --certificate-github-workflow-ref refs/tags/rust-v<version> \
+    <asset>
+  ```
+
+  Never `--insecure-ignore-tlog`, `--insecure-ignore-sct`, `--key` or a
+  `-regexp` form of an identity flag. No `--new-bundle-format`: it is not
+  among `verify-blob`'s documented flags in v3.1.6, whose code takes the
+  old-format path by itself when the bundle is not in the new format (source,
+  verbatim [S31]). Revision 4 and the comment in 1.2's `packages.yaml` still
+  name that flag; step 1.7 corrects the comment.
+- **Its environment is built from nothing**: a `HOME` and a `TUF_ROOT` that
+  are new, empty directories inside the staging directory, a fixed `PATH`,
+  and no other variable. cosign reads `SIGSTORE_ROOT_FILE`,
+  `SIGSTORE_REKOR_PUBLIC_KEY`, `SIGSTORE_CT_LOG_PUBLIC_KEY_FILE`, `TUF_ROOT`,
+  `TUF_MIRROR` and `TUF_ROOT_JSON`, each of which replaces part of what it
+  trusts (source, verbatim: `pkg/cosign/env/env.go` [S31]), and an inherited
+  one, or a `~/.sigstore` cache left by something else, would decide the
+  verification. Starting empty means every run fetches Sigstore's signed
+  metadata again, starting from the root built into the binary (inferred;
+  V30).
+- Exit 0 is the only pass. Anything else refuses the release for this run
+  with cosign's last line, sanitised, and exit 1; nothing is recorded, so the
+  next check tries again. A network fault while cosign fetches Sigstore's
+  metadata looks the same and costs one failed apply.
+- After a pass the installer reads the bundle again: `integratedTime` must be
+  at least `min_age_days` ago, and the hash in the log entry must be the
+  archive's. Then it unpacks, as built.
+
+**What an attacker can and cannot do.** "Signed" below means signed by
+`rust-release.yml` of `openai/codex` running at the tag being installed.
+
+| Attacker | Can | Cannot |
+|---|---|---|
+| **On the network path**, including one whose certificate the machine accepts (a proxy, a planted CA) | Stop upgrades, or delay them, by blocking or by replaying an old tag list. Hide that a release was withdrawn, so that a signed release OpenAI pulled is installed once it is old enough. Fail an apply. See which version is fetched | Get anything installed that is not signed. Install a version older than the one installed. Make a release look older than its signature. Change which signer is accepted. Supply its own `cosign`: the hash is pinned in this repo |
+| **In control of a GitHub release** of `openai/codex`, or of GitHub's storage, but not of the workflow | All of the above. Replace or delete assets, which refuses the release. Offer old signed assets under a new tag, which fails on the identity | The same list. An asset it replaces fails verification unless it is signed, and then it has a new signing time and waits `min_age_days` again |
+| **Able to run the release workflow at a `rust-v*` tag** on a commit of its choosing: a compromised maintainer account, CI, or an insider | **Obtain a valid signature for anything.** `cosign` does not help: the identity names a workflow path and a tag, not what the workflow builds. The pre-switch check runs that binary, outside any sandbox, to read its help, so the check is itself code execution. After `min_age_days` the binary runs as Cramer | Skip the delay. That is the only control here: `min_age_days` for someone to notice, and the installer honours a withdrawal it can see (a deleted release or asset, a draft or prerelease flag, a patch release, an entry in `skip`) |
+| **In control of Sigstore's certificate authority or log** | Mint a certificate for the pinned identity, and so sign anything; it still has to be served, which takes one of the rows above | - |
+| **An agent's branch in this repo** | Propose a different signer, `cosign` hash, delay or mode | Land it unseen: every such value is a gate trigger, and the trust anchor needs a commit of Cramer's own (gate rules below) |
+| **A process running as Cramer outside a sandbox** (3.8) | Everything, as before: rewrite the installer's state, the kept installs, a probe record | - |
+
+Two things this table makes plain. The delay is the only defence against a
+release that is signed and bad, and it works only if the fault is noticed
+and the release is withdrawn in a way the installer can see. And the checks
+before the switch are not a defence against a hostile binary at all: they
+test whether an honest release changed something, and they execute it to
+find out.
+
 **The script as built** (`.chezmoiscripts/run_after_install-codex.py.tmpl`,
-Python, Linux only: it renders empty on macOS). It is `run_after_`, so it runs
-on every apply. In order; "refuse" is exit 1, and every refusal leaves
-`~/.local/share/codex` as it was:
+Python, Linux only: it renders empty on macOS). This is `hold` mode with
+Cramer's own verification, and it is what runs until step 1.7. It is
+`run_after_`, so it runs on every apply. In order; "refuse" is exit 1, and
+every refusal leaves `~/.local/share/codex` as it was:
 
 1. An architecture other than `amd64` or `arm64` has no Linux release: one
    line, exit 0.
@@ -979,48 +1201,91 @@ on every apply. In order; "refuse" is exit 1, and every refusal leaves
 It does not use OpenAI's installer, which edits shell profiles and writes an
 auto-update marker [S25]. `check_for_update_on_startup = false`.
 
-**Probes run after the switch, not before. This differs from revision 3.**
-Revision 3 had the script probe the unpacked binary and switch `current` only
-on a pass, so a failed probe left the old version running. As built, the
-script switches and writes no probe record; the self-test (step 1.5) probes
-`current` afterwards, and until it records a pass the launcher refuses the new
-binary. I am keeping that for `hold` mode. A version change there is a gated
-edit to a pin Cramer verified, a failed probe leaves Codex refusing to start
-(no answer, not a wrong one), and the way back is to revert the pin: the kept
-install is repointed without a download and its old probe record still
-matches. **It is not acceptable for `latest` mode**, where an unattended
-upgrade that fails a probe would take Codex away. Probe-before-switch, at the
-point marked in the script's `install()`, is a precondition for building
-`latest`.
+**Probes: after the switch as built, before it from step 1.7.** Revision 3
+had the script probe the unpacked binary and switch `current` only on a pass.
+As built, the script switches and writes no probe record; the self-test
+(step 1.5) probes `current` afterwards, and until it records a pass the
+launcher refuses the new binary. Revision 4 kept that for `hold` and made
+probe-before-switch a precondition for `latest`, where an unattended upgrade
+that fails a probe would take Codex away. **From step 1.7 both modes check
+before the switch**, because one way of activating a release is less to test
+than two:
+
+1. The verified archive is unpacked, stamped and renamed to its final
+   directory, `~/.local/share/codex/<version>-<sha12>/`. `current` is not
+   touched. The binary is checked at the path it will run from.
+2. The installer runs the deployed checker on it,
+   `~/.local/bin/codex-selftest --binary <that directory>/bin/codex` (7.3).
+   The checker does not read `current` at all.
+3. **Pass** (exit 0): the checker has written the probe record for that
+   binary. The installer repoints `current` in one rename, then asks the
+   launcher for its key (`codex --launcher-probe-key`) and requires the new
+   binary's hash and an existing record; if not, it points `current` back
+   and refuses. It keeps the two newest earlier installs.
+4. **Held** (exit 3): the new version has something nobody has judged (7.3).
+   `current` stays. One line, exit 0:
+   `[install codex] Codex 0.174.0 is held: 2 items nobody has judged (flag --cloud, flag --env). Still on 0.172.0. See: codex --launcher-status`.
+   The checker has recorded what it found, against the lists and the
+   configuration as they are now. The directory is kept, so when a ruling
+   changes either, the next apply checks it again without a download.
+5. **Fail** (any other exit): a probe failed on the new binary. `current`
+   stays, one line, exit 1, and the result is recorded the same way so that
+   the 190 MB is not fetched again until something changes.
+6. A machine with nothing installed takes the baseline version first (above)
+   through the same steps. If that is held or fails there is no Codex on the
+   machine, which is the state today.
+
+Only the installer writes `current`, and only the checker writes probe
+records. The way back from a bad upgrade is `mode: hold` with the earlier
+`version`: the kept install is repointed without a download, and it passes
+the check again unless the configuration has moved past it.
 
 **`cosign` itself** is the one binary whose trust is a hand-set pin (N5).
 `packages.cosign` holds a version, a `sha256` and a `verified_sha256` per
-architecture, shaped like `packages.codex`. As built **nothing reads it and
-nothing installs `cosign`**: in `hold` mode the check is Cramer's, by hand, and
-it does not depend on the machine, so one verification on his Mac is carried to
-Linux by the SHA-256 pin. The steps are in the comment on `packages.codex` in
-`packages.yaml`; what the reviews fixed about them:
+architecture. As built **nothing reads it and nothing installs `cosign`**;
+from step 1.7 the installer fetches it and runs it as described above. The
+hashes pinned on the 1.2 branch for v3.1.6 are the ones GitHub's API reports
+for that release's `cosign-linux-amd64` and `cosign-linux-arm64` today
+(observed 2026-12-06 [S34]; integrity only). **Vouching for it is Cramer's,
+once per `cosign` version**, and it does not depend on the machine: one check
+on his Mac is carried to Linux by the SHA-256. The steps are in the comment
+on `packages.cosign` in `packages.yaml`; what the reviews fixed about them:
 
-- Use a `cosign` from an origin that is not Codex's: `brew install cosign`, or
-  `go install` of the pinned version through the Go checksum database.
-- `cosign verify-blob` with the exact `--certificate-identity` and
-  `--certificate-oidc-issuer`, plus
-  `--certificate-github-workflow-repository openai/codex` and
-  `--certificate-github-workflow-ref refs/tags/rust-v<version>`. Never
-  `--insecure-ignore-tlog`. If `cosign` rejects `--new-bundle-format=false`,
-  retry without that one flag; never drop or loosen an identity flag.
-- Before `packages.cosign.verified_sha256` is filled, the pinned
-  `cosign-linux-<arch>` is checked with that independent `cosign` against its
-  own release signature, never with the binary being checked. `latest` mode
-  must refuse a `cosign` whose `verified_sha256` is not its `sha256`.
+- Use a `cosign` from an origin that is not this pin's: `brew install cosign`,
+  or `go install` of the pinned version through the Go checksum database.
+- With that independent `cosign`, check the pinned `cosign-linux-<arch>`
+  against its own release bundle (`cosign-linux-<arch>.sigstore.json`), with
+  the identity sigstore publishes for its releases, never with the binary
+  being checked. Then put its SHA-256 in `packages.cosign.verified_sha256`.
+  I did not find that identity in the cosign README at v3.1.6; step 1.7
+  names the page it is published on in the comment, or says it could not.
+- In the same commit he fills `packages.codex.signing`: the issuer, the
+  identity with `{version}` where the version goes, and the repository. The
+  values are the ones in the two bundles above. This is the other half of
+  the trust anchor: which signer the vouched tool must find.
+- Never `--insecure-ignore-tlog`; never drop or loosen an identity flag.
+
+A new `cosign` version is needed only when the pinned one stops verifying
+(Sigstore retires what it relies on, or Codex's bundles change format). The
+installer then refuses every new release and the installed Codex keeps
+running, until he vouches for another.
 
 **Gate rules for the two pins** (from the reviews of step 1.2, restated by
-the review of this revision, C9):
+the review of revision 4, C9; rules 4 and 5 and the split in rule 2 are new
+in revision 5):
 
 1. **Any change to `packages.codex` or `packages.cosign` is a security-gate
-   trigger.** These blocks decide which binary runs on regulated repos.
-2. **`verified_sha256`, `macos_team_id` and `signing.*` arrive only in a commit
-   of Cramer's own.** Each records something a person checked. The test has
+   trigger.** These blocks decide which binary runs on regulated repos. That
+   includes `mode`, `version`, `min_age_days`, `check_interval_hours` and
+   `skip`: an agent's branch may propose any of them, and each is reviewed.
+   A branch that lowers `min_age_days` or changes `mode` says so in its
+   first line.
+2. **The trust anchor arrives only in a commit of Cramer's own:**
+   `packages.cosign.verified_sha256`, `packages.codex.signing.*` and
+   `packages.codex.macos_team_id`, and, until step 1.7 removes it,
+   `packages.codex.verified_sha256`. Each records something a person checked.
+   **`packages.codex.version` is no longer one of them from step 1.7**: the
+   installer verifies whatever version it names. The test has
    two halves and needs both (D2): the value was introduced by a **non-merge
    commit on the first-parent line of his branch, and that commit's author
    and committer addresses are his**. What each half does not catch:
@@ -1039,17 +1304,34 @@ the review of this revision, C9):
 
    An agent branch that fills in or changes one of these values is refused,
    not reviewed. No agent copies `sha256` into `verified_sha256`.
-3. **Two more gate triggers in this repo:** any change to
-   `.chezmoidata/agent-secrets.yaml`, which decides what both tools may read,
-   and any change to the lines of `AGENTS.md` that state these rules. The
-   `agent-secrets.yaml` trigger starts when step 1.3 lands, and its line in
-   `AGENTS.md` is not written until step 1.5: in between, the orchestrator
-   applies it by hand.
+3. **More gate triggers in this repo:** any change to
+   `.chezmoidata/agent-secrets.yaml`, which decides what both tools may read;
+   to `.chezmoitemplates/agent-secrets/claude-read-denies`, which turns that
+   list into Claude's denies; to
+   `tests/golden/claude/settings-deny-floor.json`, the floor the rendered
+   deny list is held to; and to the lines of `AGENTS.md` that state these
+   rules. A change to the partial or to the floor can take a deny away with
+   the list untouched, which is why they are named beside it. The three
+   secrets triggers are in force now that step 1.3 is on `main`; their lines
+   in `AGENTS.md` are not written until step 1.5, and in between the
+   orchestrator applies them by hand.
+4. **A ruling goes through the gate** (7.4). A ruling is the change that lets
+   a held version through: a word placed in one of the launcher's sets, a
+   feature added to the judged list, or a key set in the managed
+   configuration. An agent may prepare one; nothing in it needs a commit of
+   Cramer's own. The reviewer checks each new entry against the source at
+   the tag, verbatim, not against the summary the checker printed.
+5. **The launcher, the checker and the installer are gate triggers as
+   files** (`dot_local/bin/readonly_executable_codex.tmpl`,
+   `dot_local/bin/readonly_executable_codex-selftest.tmpl`,
+   `.chezmoiscripts/run_after_install-codex.py.tmpl`,
+   `.chezmoiscripts/run_after_selftest-codex.py.tmpl`): together they decide
+   which binary runs and what it is started with.
 
 Nothing enforces these rules mechanically today:
 `tests/codex-install-test.py` checks only that `verified_sha256` is empty or
 equal to `sha256`, and the Claude orchestrator's gate section does not name the
-pins. Step 1.5 writes the three rules into this repo's `AGENTS.md`, read from
+pins. Step 1.5 writes the rules into this repo's `AGENTS.md`, read from
 Cramer's branch as the marker is (they are this repo's triggers, so they
 belong there and not in the user-level orchestrator text; if he prefers the
 orchestrator text, it is the same few sentences). On the Codex side this repo
@@ -1075,23 +1357,74 @@ suggests `kernel.apparmor_restrict_unprivileged_userns=0`, which OpenAI's page
 offers as a fallback, and the self-test fails if that sysctl reads 0 on a
 release whose default is 1.
 
-**macOS.** The cask stays, so macOS runs whatever version Homebrew has, not
-the pin (N11). Homebrew checks the cask's SHA-256. The self-test
-additionally runs `codesign --verify --strict` and compares the Team ID with
+**macOS.** The cask stays, so macOS runs whatever version Homebrew has
+(N11). Homebrew checks the cask's SHA-256. The checker additionally runs
+`codesign --verify --strict` and compares the Team ID with
 `packages.codex.macos_team_id` (V24; step 1.5 adds the key, which step 1.2 did
-not need). An empty value fails the self-test (C8), so Codex does not start on
+not need). An empty value fails the check (C8), so Codex does not start on
 a Mac until Cramer has pinned the ID, in a commit of his own (gate rule 2
 above). Reading the ID from the installed binary
 alone is trust on first use, so before it is pinned it is cross-checked against
 the Team ID on another OpenAI-signed app obtained separately. I did not find the
 ID in a primary source and have not written one here.
 
-**What is lost against his answer ("latest release")**: a 7-day lag; a hold on
-one version until V16; a refusal, with the old version kept, whenever OpenAI
-changes the archive layout or the signing workflow. **What is lost against a
-pin**, once `latest` is on: two machines can run different versions, and a
-release can change rule or sandbox behaviour under him, caught only by what the
-probes cover.
+**macOS already follows the latest release, and that is the problem to
+reconcile with N11.** What the cask does, observed on 2026-12-06 [S21]: it
+was at 0.174.0, the release of two days before; it downloads
+`codex-package-<arch>-apple-darwin.tar.gz` from the same GitHub release and
+holds it to a SHA-256 in the cask; it links `bin/codex` into Homebrew's
+`bin`. The macOS assets have no `.sigstore` bundle, so there is nothing for
+`cosign` to check. Against the Linux design that leaves three differences:
+
+| | Linux, `latest` (step 1.7) | macOS, the cask |
+|---|---|---|
+| Who built it | `cosign`, identity pinned to the tag | Homebrew's SHA-256 (the cask maintainers' record of what GitHub served), and Apple's signature with the pinned Team ID |
+| Delay | `min_age_days`, from the signing time | None: the version changes whenever `brew upgrade` or `brew bundle` runs |
+| When a new version is held or fails | The old version keeps running | **Nothing keeps running**: Homebrew has replaced the old version, and the launcher refuses the new one |
+
+N11 is decided (2026-12-06): a Mac refuses to start a Codex version that has
+not passed the checks. Revision 5 changes what "passed" means, the same way
+on both systems: no longer "is version 0.172.0" (old check 14 of 7.3), but
+"the checker passed on this binary". So a cask upgrade that adds nothing
+unjudged starts with nobody involved, and one that adds something leaves
+Codex on the Mac refusing to start, with the launcher's one line, until the
+ruling lands. By the second finding at the top that will be most upgrades,
+and it is the state at the merge of 1.5: the cask is at 0.174.0, which has
+`--cloud`, `--env` and six features on by default that were off or absent in
+0.172.0 (7.4).
+
+**Step 1.8, optional, gives the Mac the Linux behaviour** (N18). The
+installer, which renders empty on macOS today, gains one more source of a
+release: the cask's own package directory.
+
+1. Candidate: the directory Homebrew's `bin/codex` resolves into
+   (`Caskroom/codex/<version>/`). Nothing is downloaded.
+2. Who built it: `codesign --verify --strict` and the pinned Team ID on every
+   executable in it. Age: one API request for the release of that version,
+   `published_at` at least `min_age_days` ago. There is no signing time to
+   read on macOS, so here the age is GitHub's word (weaker than Linux, and
+   said so).
+3. Copy the tree to `~/.local/share/codex/<version>-<sha12>/`, plain files
+   and directories only, as the unpack step requires; stamp it.
+4. The pre-switch check, then `current`, exactly as on Linux.
+
+The launcher on macOS then runs `~/.local/share/codex/current/bin/codex`, as
+on Linux, and never the cask's binary directly. A `brew upgrade` changes
+nothing until the new version is old enough and has passed, and the copy
+that last passed keeps running. Costs: a macOS code path only Cramer can run
+for real; whether the package works from a copied directory is unverified
+(V33); Homebrew's own `bin/codex` is still on disk and still skips the
+launcher, as today. The alternative of dropping the cask and downloading the
+macOS archive directly is not proposed: it gives up Homebrew's digest and
+adds a download path, for the same Apple signature.
+
+**What is lost against his answer ("latest release")**: a 7-day lag; a
+version held back whenever it adds something nobody has judged, which by the
+evidence is most of them, until a ruling goes through the gate; a refusal,
+with the old version kept, whenever OpenAI changes the archive layout or the
+signing workflow. **What is lost against a pin**: two machines can run
+different versions, and a release can change behaviour under him in a way no
+check sees (7.4).
 
 ### 6.3 The launcher (R4)
 
