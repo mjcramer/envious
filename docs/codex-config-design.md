@@ -1856,9 +1856,18 @@ moving version. What replaces it:
   change: `REFUSED_FLAGS`, `KNOWN_FLAGS`, `UNJUDGED_FLAGS`, the three
   subcommand sets, `REFUSED_VERBS` and the allowed verbs, the judged approval
   values, which known flags take a value, `JUDGED_FEATURES_ON`, the `-c` key
-  list, the environment sets and the flags the launcher adds to a start
-  itself, as canonical JSON, plus the number of the check suite (7.3). The launcher computes it at start and refuses a record
-  that carries another. The file name stays `<binary>-<config>.json`.
+  list, the environment sets, `JUDGED_HELP`, `MANAGED_KEY_VERSIONS` and the
+  flags the launcher adds to a start itself, as canonical JSON, **plus the
+  SHA-256 of the deployed checker file**, `~/.local/bin/codex-selftest`.
+  The first draft had a check-suite number there, bumped by hand; the
+  reviewer of revision 5 recommended the file's hash instead, and it is
+  better: a number that someone forgets to bump leaves records standing
+  that an older, weaker checker wrote, and a hash cannot be forgotten. Any
+  change to the checker makes every record stale, and the apply that
+  deploys it runs it. The launcher reads one more small file at each start
+  to compute it; a checker that is missing or unreadable is a refusal. The
+  launcher computes the digest at start and refuses a record that carries
+  another. The file name stays `<binary>-<config>.json`.
 - **So a ruling makes every record stale**, and the same apply that deploys
   the changed launcher runs the checker again on `current`, which takes
   seconds. Between a ruling and that check Codex does not start; that is one
