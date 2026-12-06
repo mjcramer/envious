@@ -1685,7 +1685,16 @@ and it is the state at the merge of 1.5: the cask is at 0.174.0, which has
 `--cloud`, `--env` and six features on by default that were off or absent in
 0.172.0 (7.4).
 
-**Step 1.8, optional, gives the Mac the Linux behaviour** (N18). The
+**The delay protects Linux only** (the reviewer of revision 5). On the Mac
+a cask version a few hours old is executed by the checker at the next
+apply, outside any sandbox and before anyone has had time to notice a bad
+release. Failing closed is the safe direction for what `codex` then
+starts, but it is not a defence for the checker's own run. The reviewer's
+recommendation on N18 is that step 1.8 is built before Codex is used on
+the Mac for regulated repos; that is Cramer's to decide (section 8).
+
+**Step 1.8, optional unless he decides otherwise, gives the Mac the Linux
+behaviour** (N18). The
 installer, which renders empty on macOS today, gains one more source of a
 release: the cask's own package directory.
 
@@ -2106,11 +2115,15 @@ the 1.5 gate, which is what I recommend, or the PR says the Mac is without
 Codex until a ruling does.
 
 **What revision 5 adds to the order.** Step 1.7 (`latest`) is built after 1.5
-and needs four things first: the checker of 1.5 on `main`; the V30 probes
+and needs these first: the checker of 1.5 on `main`; the V30 probes
 answered; V31 answered so that a renamed managed key is caught, or the
 reviewed fallback for it (7.3, check 19), since the review of step 1.4
-found that Codex ignores keys it does not know; and Cramer's own commit
-with the `cosign` pin vouched and the signer's identity filled in. Its installer work can start in parallel with
+found that Codex ignores keys it does not know; the group B changes of the
+review of revision 5, which are in 6.2 and 7.3 as text and have to be in
+the code (B1 to B6); either the allowlist launcher or the distance limit
+(B7; section 8); a primary source for `cosign`'s own release identity
+(B3); and Cramer's own commit with the `cosign` pin vouched and the
+signer's identity filled in. Its installer work can start in parallel with
 1.5, against the checker's contract (`--binary <path>`; exit 0, 3 or 1) and
 a stand-in checker. Step 1.8 (macOS) is optional and comes after 1.7, whose
 activation code it reuses.
@@ -3072,6 +3085,13 @@ window short in practice but is not a guarantee: the design does not set a
 limit on how far `current` may run ahead of `SOURCE_READ`. Whether it
 should (hold any version more than, say, two minor versions past the last
 reading) is N20; I have assumed no limit, with the notice of check 20.
+**The review of revision 5 does not accept that assumption with the
+launcher as a denylist** (B7): `latest` is switched on only with the
+allowlist launcher of 6.3, which refuses a hidden flag when it is typed
+whatever version it came in, or with the two-version limit. With the
+allowlist, what is left of this paragraph is a hidden change of meaning in
+a word that passes, and a hidden subcommand reached through a word that
+passes; a hidden flag or subcommand typed by name is refused.
 What bounds all of it is unchanged: the sandbox and the rules are enforced
 by the binary on this machine and probed on every new binary before it
 runs, and the launcher was never the boundary (6.3).
@@ -3142,6 +3162,38 @@ his decisions on that basis, and each is one small gated change to reverse.
 | N14 | An `allow` in `~/.codex/rules/default.rules` that is not on the 5.4 list | The launcher refuses to start on one, at every start, and on any statement that is not a plain `prefix_rule(...)` call. The message names the line to delete | Step 1.5: the launcher's check 6 widened; 1.2's tests that launch with an `allow` on `ls` change with it |
 | N15 | The eight subcommands nobody had ruled on | `archive`, `unarchive` and `delete` pass. `app`, `debug`, `migrate-nfs-db`, `migrate-rollouts` and `agents` are refused. **Still to be confirmed against the source at the 1.5 gate**, each placement. These were the reviewer's provisional rulings, and its reasons stand (source): `app` "opens the app installer if missing"; `debug app-server send-message-v2` is refused today only for the word `app-server`, and the hidden `debug clear-memories` deletes state; `agents` waited on the daemon question of 7.2, which the review of step 1.4 has answered: it starts the daemon whatever the feature says, so it stays refused | Step 1.5: `KNOWN_SUBCOMMANDS` and `REFUSED_SUBCOMMANDS` (7.3, check 2) |
 | N16 | `*.pem` and `*.key` for Claude: the session's tree only, or filesystem-wide | Filesystem-wide (`Read(//**/*.key)`, `Read(//**/*.pem)`). `*.pem` is backed off if it proves noisy; nobody has measured what else it stops a Claude agent reading | The `//**/` follow-up of 3.5, being built; one `claude:` entry each in `agent-secrets.yaml` |
+
+**A point of record on N9 and N16.** The reviewer of revision 5 noted that
+these two land on the stricter answer, which revision 4 had not assumed (it
+left `mcp logout` passing as built, and assumed nothing for `*.pem` and
+`*.key`), and asked for them to be confirmed, not having seen what Cramer
+was told. Confirmed by the orchestrator on 2026-12-06: refusing
+`mcp logout`, and blocking `*.key` and `*.pem` filesystem-wide for Claude,
+are the answers Cramer was given that day as the defaults being taken. They
+are correct as recorded above.
+
+**The security reviewer's recommendations on the items opened in revision
+5** (its review of b2fb267, 2026-12-06). **Each is still open and Cramer's
+to decide; he is being asked.** The "Assumed" column of the table below is
+what the design does until he answers.
+
+| # | The reviewer recommends | What changes in the design if he agrees |
+|---|---|---|
+| N17 | Accept the narrowing, **with the schema diff read at each ruling** | Nothing in the checker; the schema diff is already a step of every ruling (7.4, from A8) |
+| N18 | **Build step 1.8 before Codex is used on the Mac for regulated repos**; until then keep the refusal. Its reason: the delay protects Linux only. On the Mac a cask version a few hours old is executed by the checker at the next apply, outside any sandbox | Step 1.8 stops being optional for a Mac that does regulated work, and becomes a condition on regulated use there (section 9), not on the merge of 1.5 |
+| N19 | **Yes to the allowlist launcher, decided before step 1.5 is built.** 1.5 already has to record each flag's arity and identify subcommands, and the allowlist is the only control on hidden flags under `latest` | Step 1.5 builds 6.3's allowlist variant in place of the denylist. The section is written for both and marked pending |
+| N20 | **No limit if N19 is yes. Otherwise hold at two minor versions past `SOURCE_READ`** | With the allowlist: nothing. With the denylist: one more `HELD` finding in the checker, "hidden items unread", when the binary is more than two minor versions past `SOURCE_READ` |
+| N21 | **`allow_login_shell = false`** | One line in the managed configuration, on the 1.4 branch or with 1.5 |
+
+**Not open, whatever he answers (review of revision 5, B7): `latest` is not
+switched on with a denylist launcher and no limit on the distance from
+`SOURCE_READ`.** One of the two has to be there: the allowlist (N19), or
+the two-minor-version hold (N20). A denylist with no limit means a hidden
+flag added in any release reaches `codex` unread for as long as no ruling
+happens to come along, and that is the residual risk of 7.4 with nothing
+bounding it. This is a precondition of step 1.7, beside V30, V31 and the
+trust-anchor commit. `hold` mode, as built and as it merges with 1.5, is
+not affected.
 
 **Assumed, open.** Each is designed to the conservative position unless the
 row says otherwise. A different answer is the edit in the last column.
@@ -3305,7 +3357,7 @@ repo, **P2** phase 2, **P3** phase 3.
 | V28 | Does the binary accept a bare `--` as the value of a value-taking flag? If it does, flags after it reach Codex unread by the launcher | step 1.5 |
 | V29 | Does a `[permissions.<p>.filesystem]` key rooted at `~` take effect in 0.172.0? [S1] documents "an absolute path or special token". Can a glob deny be rooted there? Answered from the profile parser at the pinned tag or from a `codex sandbox` run, not from the documentation alone. If `~` is not accepted, the template renders absolute paths from the home directory, the Codex rendering then varies by machine, and the parity test compares after that substitution. **Answered yes from the source by the review of step 1.4:** `~` and `~/...` are accepted, `~user` is not. Nothing was run, so it remains a run probe (V35), and since the keys follow `HOME` the launcher refuses another `HOME` (6.3) | step 1.4, before its gate: answered from source; step 1.5's denied-read probes (V35) confirm it |
 | V30 (rev 5) | With `cosign` 3.1.6 at the pinned hash, on a real Codex archive and its bundle, with exactly the flags of 6.2 and an environment built from nothing: does verification pass? Does it fail when the identity names another tag, when the trigger named is not the one in the certificate (B1), when the archive is changed by one byte, and when `integratedTime` in the bundle is edited? Does it work from an empty `TUF_ROOT`, and what does it fetch to do so? **Does an empty `TUF_ROOT` per run give up rollback protection, and can a pinned `--trusted-root` file replace it** (the review of revision 5), given that v3.1.6 refuses that flag on the old-bundle path by the source? If not: a kept installer-owned `TUF_ROOT`, or pinned key files (6.2). Is `--new-bundle-format` needed, accepted or rejected for this bundle? | step 1.7, before its gate; it is part of what Cramer's vouching commit rests on |
-| V31 (rev 5) | What `codex features list` prints, whether it reflects the managed configuration, and whether it runs without a login or the network. Which command form applies `--strict-config` and exits without starting a session; its exit status on an unknown key, and whether an unknown key under `[features]` counts | step 1.5: checks 18 and 19 are designed on these and return to design if they come out otherwise |
+| V31 (rev 5) | What `codex features list` prints, whether it reflects the managed configuration, and whether it runs without a login or the network. Which command form applies `--strict-config` and exits without starting a session; its exit status on an unknown key, and whether an unknown key under `[features]` counts. **From the reviewer of revision 5, source, not run:** strict mode covers feature and `tui` keys, per layer; `features list` reads the loaded configuration; the forms to try first are `codex --strict-config doctor` and `codex --strict-config archive <an id that does not exist>`. Also to run: whether a profile file is covered, and whether the ignored-key count of the start-up warning can be read without a session, since that is the first fallback | step 1.5: checks 18 and 19 are designed on these and return to design if they come out otherwise; step 1.7 waits on it |
 | V32 (rev 5) | After a bare `--`, does the binary treat a subcommand's name or a flag as the prompt? The launcher has assumed so since 1.2 and nobody has run it (inferred from clap) | step 1.5 |
 | V33 (rev 5) | macOS: does the cask's package run from a copy under `~/.local/share/codex/`, signature intact, with no path back into the Caskroom? | step 1.8, if it is built |
 | V34 (rev 5) | Does an older Codex start, without `--strict-config`, on a `config.toml` that holds a key only a newer version knows: silently, with a warning, or not at all? It decides how carefully a ruling's configuration key has to be timed (7.3, check 19). **It starts, with a warning, by the reviewer's reading of the source** (no struct rejects unknown keys; `ignored_config_warning` adds "Codex is ignoring N unrecognized configuration settings"); not run | step 1.7 |
