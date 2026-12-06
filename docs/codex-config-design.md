@@ -1230,6 +1230,31 @@ can only make the installer skip, wait or refuse:
   verification. Starting empty means every run fetches Sigstore's signed
   metadata again, starting from the root built into the binary (inferred;
   V30).
+- **The cost of starting empty, and what V30 has to settle** (review of
+  revision 5). A TUF client that remembers nothing cannot tell fresh
+  metadata from an old, validly signed copy replayed at it, so a new
+  `TUF_ROOT` per run may give up the rollback protection a kept one has
+  (the reviewer's inference; I agree, and have not run it). The reviewer's
+  remedy is a pinned `--trusted-root` file, and V30 evaluates it. One fact
+  against it, to check first: on the old-bundle path of `verify-blob` in
+  v3.1.6 the flag is refused outright, "--trusted-root only supported with
+  --new-bundle-format" (source, verbatim: `verify_blob.go` [S31]), and
+  Codex signs old-format bundles on purpose (above). If V30 confirms that,
+  the choices, in the order I would take them:
+  1. **A kept `TUF_ROOT` that only the installer writes**, under
+     `~/.local/share/codex/tools/`, which no sandbox can write once A5 is
+     in. It keeps rollback protection and costs a directory of state that
+     can go stale or be damaged; the installer falls back to refusing, not
+     to an empty one.
+  2. **Pinned key files** through `SIGSTORE_ROOT_FILE` and
+     `SIGSTORE_REKOR_PUBLIC_KEY`, vouched in Cramer's commit like the
+     `cosign` hash. No network for the roots at all, at the price of two
+     more hand-checked values that expire on Sigstore's schedule.
+  3. **An empty `TUF_ROOT` per run**, as drafted, with the weakness stated.
+
+  Until V30 has run, the design stays at 3 and `latest` is not on. Which
+  of the three it becomes is decided at the 1.7 gate with V30's result,
+  not by the engineer.
 - Exit 0 is the only pass. Anything else refuses the release for this run
   with cosign's last line, sanitised. The installer itself exits 0 and
   leaves the refusal in `last_attempt`, for `selftest-codex` to report
@@ -3279,7 +3304,7 @@ repo, **P2** phase 2, **P3** phase 3.
 | V27 | The daemon, in full (7.2, item 3): whether a plain start attaches to a shared server already running; what makes the TUI return the daemon update action; where the start-up mode and `app-server daemon enable-remote-control` keep their setting; the name of the variable that disables remote control; whether any of it can happen without a subcommand the launcher refuses. **Answered from the source by step 1.4 and its review** (7.2, item 3a): a plain start does attach, a default start launches a server and an updater, and both are held off by configuration. **Still to run on a binary:** that with the managed files and `--no-daemon` no server starts, none is attached to, and no `packages/app-server-daemon` appears after a session; and whether remote-control state is also in the SQLite database | step 1.5, check 21 and check 10; R |
 | V28 | Does the binary accept a bare `--` as the value of a value-taking flag? If it does, flags after it reach Codex unread by the launcher | step 1.5 |
 | V29 | Does a `[permissions.<p>.filesystem]` key rooted at `~` take effect in 0.172.0? [S1] documents "an absolute path or special token". Can a glob deny be rooted there? Answered from the profile parser at the pinned tag or from a `codex sandbox` run, not from the documentation alone. If `~` is not accepted, the template renders absolute paths from the home directory, the Codex rendering then varies by machine, and the parity test compares after that substitution. **Answered yes from the source by the review of step 1.4:** `~` and `~/...` are accepted, `~user` is not. Nothing was run, so it remains a run probe (V35), and since the keys follow `HOME` the launcher refuses another `HOME` (6.3) | step 1.4, before its gate: answered from source; step 1.5's denied-read probes (V35) confirm it |
-| V30 (rev 5) | With `cosign` 3.1.6 at the pinned hash, on a real Codex archive and its bundle, with exactly the flags of 6.2 and an environment built from nothing: does verification pass? Does it fail when the identity names another tag, when the trigger named is not the one in the certificate (B1), when the archive is changed by one byte, and when `integratedTime` in the bundle is edited? Does it work from an empty `TUF_ROOT`, and what does it fetch to do so? Is `--new-bundle-format` needed, accepted or rejected for this bundle? | step 1.7, before its gate; it is part of what Cramer's vouching commit rests on |
+| V30 (rev 5) | With `cosign` 3.1.6 at the pinned hash, on a real Codex archive and its bundle, with exactly the flags of 6.2 and an environment built from nothing: does verification pass? Does it fail when the identity names another tag, when the trigger named is not the one in the certificate (B1), when the archive is changed by one byte, and when `integratedTime` in the bundle is edited? Does it work from an empty `TUF_ROOT`, and what does it fetch to do so? **Does an empty `TUF_ROOT` per run give up rollback protection, and can a pinned `--trusted-root` file replace it** (the review of revision 5), given that v3.1.6 refuses that flag on the old-bundle path by the source? If not: a kept installer-owned `TUF_ROOT`, or pinned key files (6.2). Is `--new-bundle-format` needed, accepted or rejected for this bundle? | step 1.7, before its gate; it is part of what Cramer's vouching commit rests on |
 | V31 (rev 5) | What `codex features list` prints, whether it reflects the managed configuration, and whether it runs without a login or the network. Which command form applies `--strict-config` and exits without starting a session; its exit status on an unknown key, and whether an unknown key under `[features]` counts | step 1.5: checks 18 and 19 are designed on these and return to design if they come out otherwise |
 | V32 (rev 5) | After a bare `--`, does the binary treat a subcommand's name or a flag as the prompt? The launcher has assumed so since 1.2 and nobody has run it (inferred from clap) | step 1.5 |
 | V33 (rev 5) | macOS: does the cask's package run from a copy under `~/.local/share/codex/`, signature intact, with no path back into the Caskroom? | step 1.8, if it is built |
