@@ -139,7 +139,7 @@ says so.
 
 | What | Where |
 |---|---|
-| **Codex can update itself unattended, outside `check_for_update_on_startup`**: a default start launches a background server whose updater runs OpenAI's installer on a timer; a plain start attaches to a server already running, which keeps the configuration it started with. What 1.4 ships against it | 7.2, item 3a |
+| **Codex can update itself unattended, outside `check_for_update_on_startup`**: a default start launches a background server whose updater runs OpenAI's installer on a timer; a plain start attaches to a server already running. That such a server keeps the configuration it started with is the engineer's claim, not verified by the review; the design treats it as true. What 1.4 ships against it | 7.2, item 3a |
 | This is a second update channel beside the one this revision designs. It stays off, in four places, and the checker fails on any sign of it | 6.2; 7.3, check 21; risk 16 |
 | Launcher, at step 1.5: adds `--no-daemon`, refuses `agents`, refuses a `HOME` that is not the account's home, digests the daemon's settings file. `--strict-config` on every start was proposed by me and is not adopted (the review of revision 5) | 6.3 |
 | Codex ignores a configuration key it does not know, so a renamed key fails open. How the pre-switch check knows the managed keys still take effect, and what is left if `--strict-config` does not work as its help says: step 1.7 now waits on V31 | 7.3, checks 18 and 19; 7.4; risk 17 |
