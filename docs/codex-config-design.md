@@ -1,20 +1,49 @@
 # Codex CLI configuration: design
 
-Date: 2026-12-05 (PT). Status: **design, revision 3, nothing implemented**
-(step 1.1 is being built by craft-engineer).
+Date: 2026-12-06 (PT). Status: **design, revision 4.** Step 1.1 is on `main`.
+Step 1.2 is built on `agent/craft-engineer/codex-install-launcher` (84e700b)
+and **not merged**: it lands only together with step 1.5 (section 7). Steps 1.3,
+1.4 and 1.5 are next and are specified here.
 Author: system-designer. Scope: a Codex CLI setup managed by this repo that is
 "similar" to `dot_claude/`, with a four-role team.
 Researched against Codex CLI **0.174.0** (released 2026-12-04) and OpenAI's docs as
-fetched on 2026-12-05; sources are `[S1]`..`[S28]` in section 11. Compared with
-`main` at f9e2852.
+fetched on 2026-12-05; sources are `[S1]`..`[S28]` in section 11. The version
+step 1.2 pins, and the one the launcher's lists were read from, is **0.172.0**,
+unverified (N10). Compared with `main` at 95e4f32 and the step-1.2 branch at
+84e700b.
 This repo carries no `regulated: false` marker, so it is treated as regulated.
 Revision 2 (f93c1f3) was reviewed by `security-reviewer`: **APPROVE WITH CHANGES**
-for phase 1. This revision applies those changes. It was reviewed in turn
+for phase 1. Revision 3 applied those changes and was reviewed in turn
 (3486429): **APPROVE WITH CHANGES**, the three departures below accepted, and the
 conditions from that review are recorded at the steps they bind.
+Step 1.2 was reviewed at 100ad46 and again at f964dd9, **APPROVE WITH CHANGES**
+both times. 84e700b applies the one change the second review required; I have
+no review report for 84e700b itself. This revision has not been reviewed.
+
+## What changed in revision 4
+
+Three inputs: step 1.2 as built, the two security reviews of it, and the Claude
+team's merge of the infrastructure and hardware specialists into
+`craft-engineer`. Facts about 1.2 are from the branch's code and tests at
+84e700b (its suite passes there: 369 checks, run from an export of the branch).
+
+| What | Where |
+|---|---|
+| Step 1.2 as built: the archive layout, `<version>-<sha12>` install directories, `verified_sha256` in place of a verified flag, `hold` as the only mode built, an installer in Python that runs no probes | 1, 6.1, 6.2, A |
+| **Design change:** probes run after the switch of `current`, not before. Kept for `hold` mode; probe-before-switch is a precondition for `latest` | 6.2 |
+| The launcher as built: its refusal sets, the `-c` key allowlist, the environment refusal, what the config digest covers and what it does not, the record format | 6.3 |
+| What the reviews of 1.2 require of step 1.4 and step 1.5, the items no one has verified, and the version-bump checklist | 7.1 to 7.4 |
+| Step 1.2 merges only together with 1.5 | 7 |
+| Gate rules for `packages.codex` and `packages.cosign` | 6.2 |
+| Phase 2: `crew` builds an environment with no `CODEX_*` in it; the launcher's prefix rule is not loosened | 3.4 |
+| The self-test is renamed so that it runs after the installer (chezmoi runs after-scripts in name order) | 6.1, 7.3 |
+| How one secret-list entry becomes each tool's deny spelling | 3.5 |
+| New open items: `mcp logout` (N9), which version to verify (N10), macOS and the version whose source was read (N11), proxy and log variables (N12); probes V26 to V28 | 8, 9 |
+| The Claude team is five specialists with one engineer; stale role names and "in progress" notes fixed | 4, 5.1, 5.7, 7 |
 
 ## What changed in revision 3
 
+As written on 2026-12-05; its role counts predate the `craft-engineer` merge.
 Two inputs: Cramer's decision to try a smaller team, and the security review.
 
 | Input | What changed | Where |
@@ -62,8 +91,10 @@ list cannot be identical for both tools (3.5).
    or `.git`, in front of Cramer.
 5. **Linux installs are signature-checked or they do not happen.** Phase 1 ships
    with the version held at one Cramer verified with `cosign`, the same shape as the
-   pinned Nerd Font. "Latest" (his answer to D7) switches on only after V16, and
-   then means the newest stable release at least 7 days old.
+   pinned Nerd Font. The installer acts only when `verified_sha256`, which he
+   fills in himself, equals the pinned hash; today it is empty, so nothing
+   installs. "Latest" (his answer to D7) switches on only after V16, is not
+   built, and then means the newest stable release at least 7 days old.
 6. **One source for the rules and for the secret paths.** Rule sections and the
    four shared role texts render from chezmoi partials with byte-identity tests
    for the Claude output. Secret paths come from `.chezmoidata/agent-secrets.yaml`.
@@ -74,6 +105,9 @@ list cannot be identical for both tools (3.5).
 8. **Findings that differ from the original brief** (unchanged): `codex` is in
    `packages.yaml` as a Homebrew cask (line 68), so macOS already installs it;
    `docs/` is not in `.chezmoiignore`, so this file deploys to `~/docs/` (N6).
+9. **The launcher is built and cannot merge alone.** Without the self-test
+   nothing writes a probe record, so the launcher refuses every start. Steps
+   1.2 and 1.5 land in one PR (section 7).
 
 ## 1. What Codex supports today
 
@@ -94,7 +128,7 @@ From a primary source unless marked. Unconfirmed items are in section 9.
 | Hooks | On by default; a changed hook file is skipped until re-trusted | [S11] |
 | Subagents | `~/.codex/agents/<name>.toml`. They inherit the parent's sandbox, approvals and directory | [S12] |
 | Auth | `codex login`. `~/.codex/auth.json` is plaintext unless `cli_auth_credentials_store` selects the keyring | [S16][S24] |
-| Release contents | `codex-package-<triple>.tar.gz` holds `bin/codex`, `bin/codex-code-mode-host`, `codex-path/rg`, `codex-resources/bwrap`, `codex-package.json` | [S25] |
+| Release contents | `codex-package-<triple>.tar.gz` (triples `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`) holds exactly `bin/codex`, `bin/codex-code-mode-host`, `bin/codex-exec-server`, `codex-path/rg` and `codex-package.json`, plus `codex-resources/`, whose contents differ by release (the bundled `bwrap`, the voice runtime). About 200 MB packed in 0.172.0 | [S25]; the installer's header, which cites `scripts/codex_package/layout.py` and `third_party/voice/assemble_package.py` in openai/codex. I have not read those two files |
 | Release integrity | Each asset has a `digest: sha256:...` in the GitHub API. OpenAI's installer checks SHA-256 only, unpacks with a plain `tar -xzf`, and does not filter prereleases itself | [S25][S27] |
 | Release signing | Linux binaries and the Linux package archives are signed keyless with `cosign` by `.github/workflows/rust-release.yml`, triggered by tags `rust-v*.*.*`; bundles are `<asset>.sigstore`. macOS binaries are code-signed and notarized. **No verification identity is published** | [S26][S28] |
 
@@ -271,6 +305,21 @@ It has no `filter`, no `url` rewrite, no credential helper, no alias. Commits
 | 8 | Printed text | Anything that came from an agent (deploy check, reports, commit subjects, branch names) is printed with control, escape, bidi-override and zero-width characters removed, and length-capped | The vectors the `agent-row` tests already use |
 | 9 | Gate records | A verdict records the reviewer's run id, the tip SHA and the merge-base SHA. `integrate` requires the run record to exist, to be a `reviewer` run that finished, and both SHAs to match what it is about to merge | A hand-made record with no run; a record for another SHA; his branch moved so the merge base differs |
 
+**Point 1 and the launcher's environment refusal (settled at the step-2.1
+gate).** The launcher refuses to start with `OPENAI_BASE_URL` or any `CODEX_*`
+variable other than `CODEX_HOME` set (6.3). The reviewer's ruling on what that
+means for phase 2:
+
+- The supervisor's environment for the `codex` child is the allowlist of point
+  1 and holds **no `CODEX_*` name and no `OPENAI_BASE_URL`**. That is how a
+  launched role gets past the launcher. The prefix rule is not loosened.
+- If one name proves necessary, it is added by name to the launcher's
+  `ALLOWED_ENVIRONMENT_NAMES` after it has been confirmed in the pinned
+  version's source, through the gate. `CODEX_API_KEY` is the likely one if N1
+  settles on API keys for `codex exec`; it is refused today.
+- A Codex started from inside a sandboxed Codex shell inherits `CODEX_*` and is
+  refused. That is the wanted behaviour, not a defect to fix.
+
 **Point 3, remote pinning, and one conflict with the review.** The review asked
 `crew push` to refuse when `pushurl`, `url.*.insteadOf`/`pushInsteadOf`, a
 repo-level `credential.helper` or `core.sshCommand` is set **in any scope**.
@@ -370,6 +419,25 @@ phrased them; the reviewer accepted both:
   deny list from 15 entries to about 55 and is a permissions change that goes
   through the gate (step 1.3).
 
+**From one entry to each tool's spelling (new in revision 4, for step 1.3).**
+The two tools spell a deny differently, so the list says what each entry
+becomes and the test derives the expected strings the same way:
+
+| Entry | Codex (`[permissions.<p>.filesystem]`) | Claude (`permissions.deny`) |
+|---|---|---|
+| `{ path: "~/.netrc" }`, a file | `"~/.netrc" = "deny"` | `Read(~/.netrc)` |
+| `{ path: "~/.ssh", dir: true }`, a tree | `"~/.ssh" = "deny"` | `Read(~/.ssh/**)` |
+| `{ glob: "**/.env" }`, in a workspace | `"**/.env" = "deny"` under `":workspace_roots"` | `Read(**/.env)` |
+| any entry with `claude: ["Read(...)", ...]` | as above | the derived string **and** each listed one |
+
+`claude:` exists for the spellings `settings.json` already has that do not
+derive from a path (`Read(./.env)`, `Read(**/.ssh/**)`, the three `//**/`
+mise forms). The second direction of the test accepts a `Read(...)` deny only
+when it derives from an entry or is listed in one. `tools:` narrows an entry to
+one tool, as above. Whether Claude's matcher treats `Read(~/.ssh/**)` as
+covering the directory itself is for step 1.3 to confirm against the entries
+that work today; if it does not, the derivation adds the bare path too.
+
 **Data at rest and egress.**
 
 - `history.persistence = "none"`.
@@ -404,7 +472,8 @@ A trusted project's `.codex/config.toml` loads above the profile and can set
   `~/.codex/config.toml` contains `.codex/`.
 - **Launcher:** refuses to start in a directory whose project root is trusted
   and has `.codex/`. This catches a `.codex/` that arrived by `git pull` after
-  the last self-test.
+  the last self-test. As built it takes the wide reading until V7 says how
+  trust is keyed (6.3).
 - **`crew codex start`, `resume`, `review`:** never add a trust entry, and refuse
   a workspace that contains `.codex/` at all. V7 must show that an untrusted
   directory's project config, rules and hooks do not load, and whether trust is
@@ -472,7 +541,8 @@ proposed here.
   `~/.codex/rules/default.rules`, which chezmoi does not manage. That is how an
   `allow` on `git commit` could come back. The launcher refuses to start while
   that file holds an `allow` whose first token is `git`, `gh`, `crew`, an
-  interpreter or a build tool, and names the line.
+  interpreter, a build tool or a command that runs another, or a rule it cannot
+  read, and names the line (6.3).
 - **Phase-1 commits run hooks.** Until `crew commit-here` exists (step 2.4), a
   `git commit` that Cramer approves for `solo` runs outside the sandbox, and so
   do the workspace's hooks, which the agent could have written or repointed.
@@ -507,7 +577,9 @@ on 2026-10-20 (3dcda2f); Codex also skips a changed hook until re-trusted.
   hold the section bodies, called with `(dict "harness" "claude")` or `"codex"`.
   `dot_claude/CLAUDE.md.tmpl` = today's intro + today's **Git** section + the
   partials. `private_dot_codex/AGENTS.md.tmpl` = a Codex intro + a Codex **Git**
-  section + the same partials. **Step 1.1, in progress.**
+  section + the same partials. **Step 1.1: built, on `main`**, held to
+  `tests/golden/claude/CLAUDE.md.golden` by `tests/agent-rules-test.py`. The
+  Codex template is step 1.4.
 - **Roles.** Only the four roles both tools have are templated:
 
   | Partial | Claude file | Codex |
@@ -521,10 +593,11 @@ on 2026-10-20 (3dcda2f); Codex also skips a changed hook until re-trusted.
   files. The partials take `(dict "harness" ... "role" ...)`, so the hand-off
   block names `agent/engineer/<task>` under Codex and `agent/craft-engineer/<task>`
   under Claude.
-- **The engineer's reference files.** The Claude team is being merged to one
-  generalist `craft-engineer` that loads `~/.claude/reference/infrastructure.md`
-  or `hardware.md` when the brief names the domain (seen in that work's
-  workspace on 2026-12-05; not on `main` yet). Codex uses the same two source
+- **The engineer's reference files.** The Claude team has one engineer,
+  `craft-engineer`, which loads `~/.claude/reference/infrastructure.md` or
+  `hardware.md` when the brief names the domain (on `main`:
+  `dot_claude/reference/{infrastructure,hardware}.md`; the former
+  infrastructure and hardware specialists are gone). Codex uses the same two source
   files: `private_dot_codex/reference/<name>.md.tmpl` is one line,
   `{{ include "dot_claude/reference/<name>.md" }}`, and the role partial names
   `~/.codex/reference/` when the harness is Codex.
@@ -532,10 +605,10 @@ on 2026-10-20 (3dcda2f); Codex also skips a changed hook until re-trusted.
   security gate*, *Reporting back*. Per tool: *Working with the team* (Claude:
   `git merge`, `git push`, `gh pr create`; Codex: the `crew` verbs) and *Small
   changes* (Claude only). The team and routing sections branch on the harness,
-  since Codex has two launched roles and Claude has five.
+  since Codex has two launched roles and Claude has five specialists.
 - **Done means byte-identical:** every rendered Claude file equals the file at
-  the commit before the change. The role steps wait for the Claude team merge to
-  land, so the baseline is the merged text.
+  the commit before the change. The Claude team merge has landed, so the
+  baseline for the role steps is the text on `main`.
 
 Options rejected: slicing `CLAUDE.md` by heading from the Codex template; one
 file for both tools; a generator script; two copies and a drift test.
@@ -561,9 +634,9 @@ made it (`agent/engineer/...` is Codex, `agent/craft-engineer/...` is Claude).
 The lead's id stays `orchestrator`, because both tools share the
 `<repo>.orchestrator` integration workspace.
 
-| Claude role not in Codex | Covered by |
+| Claude role or domain with no Codex role of its own | Covered by |
 |---|---|
-| infra-engineer, hardware-engineer | The **engineer**, with `Domain: infrastructure` or `Domain: hardware` in the brief and the reference file (section 4). Headless, it has no network: it can write and statically check Terraform, units, udev rules and scripts, and cannot `terraform init`, plan against real state, reach a cluster or a device. For that, **use the Claude team**, or Cramer runs `crew codex engineer <task>` interactively and approves each networked command |
+| `craft-engineer`'s infrastructure and hardware domains (on the Claude side one role now, not a specialist each) | The **engineer**, with `Domain: infrastructure` or `Domain: hardware` in the brief and the reference file (section 4). Headless, it has no network: it can write and statically check Terraform, units, udev rules and scripts, and cannot `terraform init`, plan against real state, reach a cluster or a device. For that, **use the Claude team**, or Cramer runs `crew codex engineer <task>` interactively and approves each networked command |
 | spike-engineer | **solo** in his checkout, driven by Cramer. The lead does not launch throwaway work |
 | system-designer | **Use the Claude team** for a design that needs options and ADRs. A short design note is an engineer task |
 | incident-responder | **Use the Claude team.** A read-only Codex role with no network asks before every remote read, which is right for prod and too slow for an incident |
@@ -627,8 +700,7 @@ with a rule follows 3.4.
 | `crew codex prune` | none | Cramer, the supervisor | 3.5 |
 | `crew clean` | forbidden | Cramer | Unchanged; refuses without a terminal |
 
-**Built on 55de4e8** (the `crew` fix on the orchestrator's integration branch,
-landing soon):
+**Built on 55de4e8** (the `crew` fix, on `main`):
 
 - `mark_active` / `last_active`: `crew codex start` and the supervisor call
   `mark_active` at launch and at stop, so `crew path` and `crew diff` order
@@ -650,7 +722,7 @@ Claude hook path is unchanged.
 | Path | Holds | Writable by |
 |---|---|---|
 | `~/.local/state/crew/briefs/<repo>/` | Briefs the lead writes | the lead's sandbox only |
-| `~/.local/state/codex-launch/` | Session records, probe passes (6.3) | the launcher and the self-test; no sandbox |
+| `~/.local/state/codex-launch/` | Probe passes (`probes/`) and the binary-hash cache, both built; session records from step 2.1 (6.3) | the launcher and the self-test; no sandbox |
 | `<main>/.git/crew/runs/<run>/` | Brief copy, report, status, pid record | `crew` only: `.git` is read-only in every sandbox |
 | `<main>/.git/crew/gate/<sha>.json` | Verdicts | `crew` only |
 | `<main>/.git/crew/pushes.json` | What `crew` pushed, where, for which task | `crew` only |
@@ -689,7 +761,7 @@ Claude-side agent (3.8).
 1. **Nothing can be approved inside a launched role**, so no network there: no
    dependency install, no `terraform plan`, no `kubectl`, no `ssh`. With one
    generalist this is the main limit on infrastructure and hardware work (5.1).
-2. **Five roles' specialised instructions.** Spike, design and incident work go
+2. **Three roles' specialised instructions.** Spike, design and incident work go
    to the Claude team or to solo.
 3. **The lead's small changes.** Every change is an engineer launch.
 4. **No live view and no steering.** `crew codex status`; a follow-up is
