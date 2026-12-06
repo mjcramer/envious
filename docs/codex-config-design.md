@@ -1,6 +1,7 @@
 # Codex CLI configuration: design
 
-Date: 2026-12-06 (PT). Status: **design, revision 5, not yet reviewed.** Steps
+Date: 2026-12-06 (PT). Status: **design, revision 5, reviewed: APPROVE WITH
+CHANGES; the changes are applied and that pass is not yet reviewed.** Steps
 1.1 and 1.3 are on `main`. Step 1.2 is built on
 `agent/craft-engineer/codex-install-launcher` (84e700b) and **not merged**: it
 lands only together with step 1.5 (section 7). Step 1.4 is built on
@@ -29,10 +30,51 @@ applied below together with what building and reviewing step 1.3 found.
 Those final corrections were reviewed and approved at d9497fc. The reviewer's
 conditions on the order of work, all met: step 1.3 can start; step 1.4 once
 C1 to C4 are in; step 1.5 once C5 to C10 are.
-**Revision 5 has not been reviewed.** It goes to `security-reviewer` before
-step 1.5 or step 1.7 starts. The `latest` change itself asks nothing new of
-step 1.4. Section 7.2 does change, to record what step 1.4 built and what
-its review found, and those findings add requirements to step 1.5.
+**Revision 5 was reviewed at b2fb267: APPROVE WITH CHANGES**, in two groups.
+Group A (A1 to A8) has to be in this document before step 1.5 is built, and
+Cramer has to have answered N19. Group B (B1 to B7) has to be in before the
+step-1.7 gate, and `latest` waits on V30 and V31 besides. Both groups are
+applied in the review pass listed below; **that pass has not been
+reviewed.** The `latest` change itself asks nothing new of step 1.4.
+Section 7.2 does change, to record what step 1.4 built and what its review
+found, and one of the review's changes (A5) is a line for the step-1.4
+branch.
+
+## Review pass on revision 5
+
+From the security review of b2fb267. Each row is a change the review
+required, or an answer it gave that the design takes; the commit that
+applied each one names it.
+
+| # | What | Where |
+|---|---|---|
+| A1 | An unknown configuration key is ignored with a start-up warning, "Codex is ignoring N unrecognized configuration settings", not silently: the reviewer's correction to its own step-1.4 report. "A running daemon keeps its configuration" is relabelled as the engineer's unverified claim, and the daemon settings file as the engineer's addition | 7.2; 7.3, check 19; 7.4; risk 17 |
+| A2 | `private_dot_codex/`, `.chezmoitemplates/codex/` and `.chezmoitemplates/agent-secrets/` are gate triggers as directories, with wherever the launcher's lists live | 6.2, rules 3 and 5; 7 |
+| A3 | A floor file holds the launcher's refusals and what it lets pass, a test requires equality, the floor is a trigger, and a ruling's first line names what it lets pass | 6.2, rules 4 and 6; 6.3 |
+| A4 | A changed help text on a word that passes holds the upgrade; it was a notice | 7.3, checks 1 and 20 |
+| A5 | `~/.local/share/codex` joins the `read` extras of `envious-write`: a sandboxed `solo` in the home directory could have repointed `current` | 5.5; appendix A; V38 |
+| A6 | A failed or unverifiable candidate no longer stops the self-test of `current`: the installer exits 0 and `selftest-codex` reports it afterwards. chezmoi stopping at a failing script is now run, not recalled | 6.2; 7.3 |
+| A7 | The strict-configuration check tolerates, by name, keys a binary is too old or too new to know, since one managed file serves machines on different versions | 7.3, check 19 |
+| A8 | The source files a ruling re-reads for the daemon and the updater, and the schema diff from the tag's tree | 7.4 |
+| B1 | `--certificate-github-workflow-trigger push` in the verification | 6.2; V30; appendix A |
+| B2 | An append-only install log that is never pruned | 6.2; 5.5 |
+| B3 | No primary source for `cosign`'s own release identity means the pin cannot be vouched and `latest` stays off | 6.2 |
+| B4 | The tag lookup runs from an empty directory with repository discovery off | 6.2 |
+| B5 | What `skip` does to an installed version, and one line when the installed release is withdrawn upstream | 6.2; 7.3, check 24 |
+| B6 | The checker's environment for the binary is built from nothing; the daemon trace checks run again after the probes | 7.3 |
+| B7 | `latest` is not switched on with a denylist launcher and no limit on the distance from the last source reading | 8; 7; 7.4 |
+| - | Not adopted, on the reviewer's answer: `--strict-config` on every start | 6.3 |
+| - | `--no-daemon` goes in root position; the checker confirms each form takes it | 6.3 |
+| - | The checker file's hash replaces the hand-bumped suite number in `surface_sha256` | 6.3 |
+| - | V31's first command forms and the fallback order; V30 settles where `cosign`'s roots of trust come from | 7.3, check 19; 6.2; 9 |
+| - | The reviewer's recommendation recorded beside each of N17 to N21, all still open; N9 and N16 confirmed as recorded | 8 |
+| - | The allowlist launcher designed as an option for step 1.5, pending N19 | 6.3.1; V39 |
+
+Where I read the review differently from its words, or went past them, the
+text says so at the place: the second half of A6 (a failed candidate is
+checked again at each interval), B5 (a version on `skip` that is installed
+is moved off, or refused, where the review asked only that the behaviour
+be stated), and the alternatives to a pinned `--trusted-root` under V30.
 
 ## What changed in revision 5
 
@@ -79,7 +121,7 @@ fetched on 2026-12-06 (the evidence labels are in section 7):
 everything else"; N9 to N16 are recorded in section 8 as decided by him by
 default, with the default the orchestrator told him it was taking. D7 moves
 to the answered list. D4 and N1 to N8 stay open. New open items: N17 to N21
-(8). New probes: V30 to V38 (9); V30, the pinned `cosign` on a real bundle,
+(8). New probes: V30 to V39 (9); V30, the pinned `cosign` on a real bundle,
 and V31, whether the binary can be made to reject a key it does not know,
 are what step 1.7 waits for.
 
@@ -3313,13 +3355,17 @@ has landed. Step 2.1's gate also settles the `CODEX_*` environment (3.4).
 
 **Next task for craft-engineer:** step 1.4 (7.2) is built and being amended
 after its review, and the Claude-side `//**/` follow-up of 3.5 is being
-built. Next is 1.5 (7.3), whose PR carries the 1.2 branch: the checker as a
+built. The 1.4 branch owes one more line, `~/.local/share/codex` among the
+`read` extras of `envious-write` (A5), and `allow_login_shell` if N21 is
+answered as recommended. Next is 1.5 (7.3), whose PR carries the 1.2
+branch, **once Cramer has answered N19**, which decides whether its
+argument check is the denylist or the allowlist of 6.3.1: the checker as a
 deployed file with `--binary` and three results, the launcher changes
-listed there, and what the review of step 1.4 requires, the daemon first
-(check 21, `--no-daemon`, the settings file in the digest). The installer
-half of 1.7 (6.2) can be built alongside it against a stand-in checker, and
-is switched on only after V30, V31 and Cramer's commit vouching for the
-`cosign` pin and the signer's identity. Until 1.7 a real version installs only after his
+listed there, the floor file and its test, and what the review of step 1.4
+requires, the daemon first (check 21, `--no-daemon`, the settings file in
+the digest). The installer half of 1.7 (6.2) can be built alongside it
+against a stand-in checker, and is switched on only after the conditions
+listed under "What revision 5 adds to the order" (section 7). Until 1.7 a real version installs only after his
 verification of that version by hand, as built.
 
 ## 8. Decisions
@@ -3482,8 +3528,22 @@ row says otherwise. A different answer is the edit in the last column.
   review pass listed at the top, which the reviewer then passed at ce8a87e
   with corrections D1 and D2. The final corrections listed at the top were
   reviewed and approved at d9497fc. N9 to N16 have since been decided (8).
-- **Revision 5 has not been reviewed.** For the reviewer, the places where
-  it weakens something revision 4 had, each argued where it stands: the
+- **Revision 5 was reviewed at b2fb267: APPROVE WITH CHANGES.** Groups A
+  and B are applied (the table at the top); that pass has not been
+  reviewed. The reviewer's conditions on the order of work: step 1.5 once
+  group A is in and N19 is answered; step 1.7 additionally on group B, V30
+  and V31. Its answers to what this revision put to it: the trust model is
+  acceptable with B1 to B3; the narrowing of N17 is acceptable if V31
+  passes; cumulative lists and `surface_sha256` are acceptable with A3 and
+  A4; rulings prepared by agents are acceptable with A2 and A3; the four
+  holds on Codex's own updater and an always-`FAIL` check 21 are right; on
+  macOS failing closed is the safe direction, with the delay protecting
+  Linux only; the `Read`-deny wording of 3.5 is safe as labelled. What it
+  did not verify: anything run (no Codex binary, no `cosign`), my
+  observations of the bundles, the release cadence, the schema counts and
+  the cask, and sections 1 to 5 beyond the changed hunks.
+- What this revision put to the reviewer, kept for the record: the places
+  where it weakens something revision 4 had, each argued where it stands: the
   per-version hand verification is gone from step 1.7 (6.2); the source
   reading moves from every version to every ruling (7.4); the version
   check 14 is withdrawn (7.3); a ruling does not need a commit of Cramer's
@@ -3493,10 +3553,12 @@ row says otherwise. A different answer is the edit in the last column.
   the signer's identity, in one commit); and N17.
 - **The review of step 1.4** is recorded in 7.2 from the findings as they
   were passed on, not from its text; the reviewer should check that record
-  against what it wrote. Two things there are mine and not the review's:
-  `--strict-config` on every start (6.3, item 5), and the fallback of
-  checking the managed file against the release's unsigned schema (7.3,
-  check 19), which I describe and do not adopt.
+  against what it wrote. It did, and corrected two attributions and its
+  own "silently" (A1). Two things there were mine and not the review's:
+  `--strict-config` on every start, which the reviewer turned down (6.3,
+  item 5), and the fallback of checking the managed file against the
+  release's unsigned schema (7.3, check 19), now the second fallback
+  behind the start-up warning.
 
 - The `pushInsteadOf` conflict (3.4, point 3): accepted, with the URL-parsing,
   owner-matching and host-key conditions now in 3.4.
