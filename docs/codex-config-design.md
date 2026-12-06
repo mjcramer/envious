@@ -1630,8 +1630,16 @@ in revision 5, and rules 3, 5 and 6 carry the changes its review required):
      unjudged subcommands, the refused verbs under each subcommand) and
      every refused environment name and the refused prefix. *Passes*: the
      `-c` key allowlist, the environment exceptions, the features judged
-     acceptable when on (`JUDGED_FEATURES_ON`) and the managed keys a
-     version is allowed not to know (`MANAGED_KEY_VERSIONS`; 7.3).
+     acceptable when on (`JUDGED_FEATURES_ON`), the managed keys a
+     version is allowed not to know (`MANAGED_KEY_VERSIONS`; 7.3), **the
+     judged approval values, and `JUDGED_HELP`** (re-review of revision 5,
+     R2): a new approval value lets a way of approving through, and a new
+     help digest lets a changed word through, so each is a line added that
+     the ruling's first line has to name. The help texts those digests are
+     of sit beside the floor in `tests/golden/codex/judged-help.json` (7.3,
+     check 1).
+   - **`tests/golden/codex/` is a gate trigger as a directory** (R2), for
+     the floor, the help texts and whatever joins them.
    - **The test** (in `make test`, on the source tree, no Codex needed)
      loads the launcher as a module and requires **equality** in both
      halves. So a refusal cannot be removed, and a key, a variable, a
@@ -2243,7 +2251,7 @@ halves:
 | Half | Denylist | Allowlist |
 |---|---|---|
 | **Refuses**: a line removed lets something pass | Every refused and unjudged flag, subcommand and verb; the refused environment names and prefix | The refused environment names and prefix only. No list of words decides a refusal any more, so none is held here |
-| **Passes**: a line added lets something pass | The `-c` keys, the environment exceptions, `JUDGED_FEATURES_ON`, `MANAGED_KEY_VERSIONS` | The same, **plus the whole of `ALLOWED`** and the approval values: this half is now a ceiling on everything the launcher will pass |
+| **Passes**: a line added lets something pass | The `-c` keys, the environment exceptions, `JUDGED_FEATURES_ON`, `MANAGED_KEY_VERSIONS`, the judged approval values and `JUDGED_HELP` (R2) | The same, **plus the whole of `ALLOWED`**: this half is now a ceiling on everything the launcher will pass |
 
 In the denylist variant the dangerous change is a deletion, which is easy
 to miss in a long diff. In the allowlist variant every change that lets
@@ -2325,7 +2333,8 @@ through the gate as code. So does **any change to `packages.codex`,
 `packages.cosign`, `.chezmoidata/agent-secrets.yaml`, anything under
 `.chezmoitemplates/agent-secrets/`, `.chezmoitemplates/codex/` or
 `private_dot_codex/`, `tests/golden/claude/settings-deny-floor.json` or
-the launcher's floor file (6.2, rule 6)**, every ruling (7.4), and any
+anything under `tests/golden/codex/`, which holds the launcher's floor
+file and the judged help texts (6.2, rule 6)**, every ruling (7.4), and any
 change to the launcher, the checker, the installer, or the file the
 launcher's lists live in if they move out of it (6.2, rules 3 and 5). The
 trust anchor
@@ -2792,11 +2801,23 @@ moves to `make codex-selftest`. It is never skipped (review). `~/.codex` is
    A text that matches none is held, the `held/` file carries the old and
    the new text side by side, and the ruling adds the new digest after
    reading the change against the source. `JUDGED_HELP` is part of
-   `surface_sha256`. The digests can only come from a real binary's help,
-   so the first real run of the checker reports every passing word as
-   held, and the ruling at the 1.5 gate records them with the texts
-   compared against the source at the tag. A line under "Options" that the
-   checker cannot parse is a `FAIL`, not a skip. A flag in `UNJUDGED_FLAGS` is refused by the launcher and
+   `surface_sha256`. **The texts themselves are in the repo, beside the
+   digests** (re-review of revision 5, R2). With digests only, the texts
+   would stay in `held/` on his machine and the gate would approve a hash
+   of something it could not read. So `tests/golden/codex/judged-help.json`
+   holds, for each word and place, every help text a ruling has read, as
+   folded; a ruling adds the text there and the digest in the launcher in
+   the same commit; and a test in `make test` recomputes the digest of
+   every text in the file and requires the launcher's `JUDGED_HELP` to
+   equal the result, entry for entry. The reviewer of a ruling reads the
+   added text in the diff and compares it with the source at the tag.
+   The digests can only come from a real binary's help, so the first real
+   run of the checker reports every passing word as held. **The ruling
+   that records those first texts and digests is part of the 1.5 PR, not
+   a later one**: the PR is not merged with an empty `JUDGED_HELP`, and
+   its "done when" run on a real machine (below) is where the texts come
+   from. A line under "Options" that the checker cannot parse is a `FAIL`,
+   not a skip. A flag in `UNJUDGED_FLAGS` is refused by the launcher and
    does not hold anything; each is printed, so it stays visible. 1.5
    judges every member of `KNOWN_FLAGS` against the source, since no review
    has (C2), and records the reason beside each and whether it takes a
@@ -3166,8 +3187,14 @@ record present; a missing, a changed and a rewritten daemon settings file,
 a stand-in daemon answering on the socket and a
 `packages/app-server-daemon` directory each failing; a managed feature the
 stand-in no longer lists; the launcher refusing another `HOME` and adding
-`--no-daemon`), and `make codex-selftest` passes on one real machine with a
-real Codex, which is Cramer's to run. Gate.
+`--no-daemon`; the floor test and the help-text test each failing on a
+launcher that differs from its file), and `make codex-selftest` passes on
+one real machine with a real Codex, which is Cramer's to run. That run
+happens in two steps, both inside the 1.5 PR (R2): the first reports every
+passing word as held and prints its help text; the ruling that puts those
+texts in `tests/golden/codex/judged-help.json` and their digests in the
+launcher is reviewed against the source and committed to the same PR; the
+second run passes. Gate.
 
 #### 7.4 Not verified, what a new version takes, and what no check catches
 
