@@ -14,6 +14,14 @@ tests/**
 
 .idea
 
+# Ghostty: only this platform's file is deployed. `config` includes both as optional
+# (`config-file = ?macos`, `?linux`), so the absent one is skipped.
+{{ if ne .chezmoi.os "darwin" -}}
+.config/ghostty/macos
+{{ end -}}
+{{ if ne .chezmoi.os "linux" -}}
+.config/ghostty/linux
+{{ end }}
 # Design and review documents are read in the repo, not deployed to ~/docs. They were
 # deployed until 2026-12-06, so the two copies already out there are taken away by
 # .chezmoiremove. chezmoi does not remove a target that is ignored, which is why those
