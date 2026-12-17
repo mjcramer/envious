@@ -1,0 +1,10 @@
+# Scroll speed. precision = touchpad (default 1), discrete = mouse wheel (default 3).
+# Lower is slower.
+mouse-scroll-multiplier = precision:0.3,discrete:3
+
+# Shared configuration
+config-file = common
+
+# OS-specific configuration
+config-file = ?macos
+config-file = ?linux

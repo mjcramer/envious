@@ -80,6 +80,7 @@ Templates have access to chezmoi data variables (e.g., `.chezmoi.os`, `.email`, 
   - `fish/` — Fish shell config, functions, conf.d integrations (chezmoi, mise, direnv, brew, docker, tide prompt), and Fisher plugin list
   - `git/readonly_config.tmpl` — git config template (injects `.email`)
   - `nvim/readonly_init.lua` — Neovim config
+  - `ghostty/` — Ghostty terminal config, read-only like the two above because Ghostty never writes it: `config` includes `common`, then `?macos` and `?linux`, and `.chezmoiignore` deploys only this platform's file. `macos` is a comment only (Ghostty's macOS defaults already split with cmd+d and cmd+shift+d)
   - `iterm2/` — iTerm2 plist; its Default profile uses `MesloLGSNF-Regular`, the Nerd Font the cask installs
 - `dot_local/bin/` — personal scripts deployed to `~/.local/bin/` (AWS helpers, Docker helpers, Kubernetes helpers, git utilities, etc.)
 - `dot_local/private_share/templates/` — [copier](https://copier.readthedocs.io/) project templates for bootstrapping new scripts/projects
