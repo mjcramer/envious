@@ -1,0 +1,4 @@
+# Nothing to set. Ghostty's macOS defaults already split the way `linux` does with
+# ctrl+shift: cmd+d = new_split:right, cmd+shift+d = new_split:down.
+# The file exists so that `config-file = ?macos` in `config` and the rule in
+# .chezmoiignore each have a real file behind them; macOS-only settings go here.
