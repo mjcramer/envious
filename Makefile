@@ -32,6 +32,7 @@ test:
 	@tests/agent-rules-test.py
 	@tests/agent-secrets-test.py
 	@tests/codex-config-test.py
+	@tests/remote-unlock-test.py
 
 .PHONY: chez-delete-state
 chez-delete-state:
