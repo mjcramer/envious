@@ -8,3 +8,6 @@ config-file = common
 # OS-specific configuration
 config-file = ?macos
 config-file = ?linux
+
+# Ghostty shell integration
+shell-integration-features = ssh-terminfo,ssh-env
